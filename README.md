@@ -24,7 +24,7 @@ No ads, no paid tier, no chatbot or language model. Without an account, your tra
 
 ![Landing page](docs/screenshots/landing-page.png)
 ![Today page](docs/screenshots/today-page.png)
-![Progress page](docs/screenshots/progress-page.png)
+![A puzzle in training](docs/screenshots/training-page.png)
 
 ## Evidence grades
 

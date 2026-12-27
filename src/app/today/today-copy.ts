@@ -18,7 +18,7 @@ export function itemSummary(item: TodayItem): string {
     case "blunder_drill":
       return "Positions where you went wrong in your games";
     case "endgame_drill":
-      return "Play out a key position against Stockfish";
+      return "Play out a key position to the win or the draw";
     case "puzzle_theme":
       return item.params.track === "calculation"
         ? "Harder puzzles. Work out the full line before moving"

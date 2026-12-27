@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { loadMethodology } from "@/methodology/loader";
 import { gameAnalysisProtocol } from "@/methodology/index";
-import { fixedClock } from "@/lib/clock";
 
 const cfg = loadMethodology("stub-0.1.0");
 const PLAYED_AT = new Date(0);

@@ -161,6 +161,7 @@ function Protocol({
   protocol: LibraryView["protocol"];
 }) {
   const { cycles, recommendedMinCycles } = woodpecker;
+  const days = [...new Set(cycles.map(({ intervalDays }) => intervalDays))];
   return (
     <Block
       title="How to study a chess book"
@@ -185,11 +186,8 @@ function Protocol({
           <li>
             For a tactics book, repeat the same set at least{" "}
             {recommendedMinCycles} times. Take about half as long for each new
-            round:{" "}
-            {[...new Set(cycles.map(({ intervalDays }) => intervalDays))].join(
-              ", then ",
-            )}{" "}
-            days.
+            round: {days.slice(0, -1).join(", ")}, then {days.at(-1)} day
+            {days.at(-1) === 1 ? "" : "s"}.
           </li>
         )}
       </ol>
