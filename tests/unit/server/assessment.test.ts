@@ -4,6 +4,7 @@ import { loadMethodology, nextCalibrationItem } from "@/methodology";
 import {
   applyCalibrationResponse,
   applyGuestCalibrationResponse,
+  getGuestCalibrationState,
 } from "@/server/assessment";
 
 describe("calibration response persistence", () => {
@@ -55,41 +56,40 @@ describe("calibration response persistence", () => {
     expect(upsert).not.toHaveBeenCalled();
   });
 
-  it("resolves and advances guest calibration responses deterministically when connection exists", async () => {
-    const db = {
-      lichessPuzzle: {
-        findMany: vi.fn().mockResolvedValue([]),
-      },
-    };
-
-    const initial = await applyGuestCalibrationResponse(db as never, {
-      ratingShown: 1400,
-      correct: true,
-      guestConnections: [{ platform: "lichess" }],
+  it("advances a visitor's calibration without storing anything", async () => {
+    const db = { lichessPuzzle: { findMany: vi.fn().mockResolvedValue([]) } };
+    const start = await getGuestCalibrationState(db as never, {
+      responses: [],
+      startRating: 1600,
     });
+    const target = start.activeTrack!.next.ratingTarget;
 
-    expect(initial.guestResponses.length).toBe(1);
-    expect(initial.guestResponses[0]?.correct).toBe(true);
-    expect(initial.tracks.length).toBeGreaterThan(0);
+    const after = await applyGuestCalibrationResponse(
+      db as never,
+      { responses: [], startRating: 1600 },
+      { ratingShown: target, correct: true, puzzleId: "p1" },
+    );
+
+    expect(after.guestResponses).toEqual([
+      {
+        track: start.activeTrack!.id,
+        ratingShown: target,
+        correct: true,
+        puzzleId: "p1",
+      },
+    ]);
+    expect(after.activeTrack!.responseCount).toBe(1);
+    expect(after.activeTrack!.next.ratingTarget).toBeGreaterThan(target);
   });
 
-  it("rejects guest calibration submission when no accounts are connected", async () => {
-    const db = {
-      lichessPuzzle: {
-        findMany: vi.fn().mockResolvedValue([]),
-      },
-    };
-
+  it("rejects a visitor's answer to a position that is not the active one", async () => {
+    const db = { lichessPuzzle: { findMany: vi.fn().mockResolvedValue([]) } };
     await expect(
-      applyGuestCalibrationResponse(db as never, {
-        ratingShown: 1400,
-        correct: true,
-        guestConnections: [],
-      }),
-    ).rejects.toMatchObject({
-      code: "BAD_REQUEST",
-      message: "Connect a chess account before completing calibration.",
-    });
+      applyGuestCalibrationResponse(
+        db as never,
+        { responses: [], startRating: null },
+        { ratingShown: 1, correct: true },
+      ),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
   });
 });
-

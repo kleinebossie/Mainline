@@ -3,11 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   calibrationRatingFromSnapshot,
   highestLiveRatingFromSnapshot,
-
   playingRatingEntryFromSnapshot,
   playingRatingWithDeviationFromSnapshot,
   ratingEntriesFromSnapshot,
-  resolveCalibrationSeedRating,
+  linkedSeedRating,
 } from "@/lib/rating-snapshot";
 
 const ratings = {
@@ -68,9 +67,9 @@ describe("rating snapshot rules", () => {
     ).toEqual([{ format: "rapid", rating: 1500, rd: null }]);
   });
 
-  describe("resolveCalibrationSeedRating hierarchy", () => {
+  describe("linkedSeedRating hierarchy", () => {
     it("prefers Lichess puzzle rating (Priority 1)", () => {
-      const seed = resolveCalibrationSeedRating({
+      const seed = linkedSeedRating({
         lichessRatings: { puzzle: { rating: 1850 }, rapid: { rating: 1600 } },
         chesscomRatings: { rapid: { rating: 1700 }, blitz: { rating: 1650 } },
         primaryFormat: "rapid",
@@ -79,7 +78,7 @@ describe("rating snapshot rules", () => {
     });
 
     it("uses Chess.com primary format rating when Lichess puzzle missing (Priority 2)", () => {
-      const seed = resolveCalibrationSeedRating({
+      const seed = linkedSeedRating({
         lichessRatings: { rapid: { rating: 1600 } },
         chesscomRatings: { rapid: { rating: 1420 }, blitz: { rating: 1550 } },
         primaryFormat: "rapid",
@@ -88,7 +87,7 @@ describe("rating snapshot rules", () => {
     });
 
     it("uses highest Chess.com rating across the board when primary format missing (Priority 3)", () => {
-      const seed = resolveCalibrationSeedRating({
+      const seed = linkedSeedRating({
         chesscomRatings: {
           bullet: { rating: 1200 },
           blitz: { rating: 1530 },
@@ -99,12 +98,9 @@ describe("rating snapshot rules", () => {
       expect(seed).toBe(1530);
     });
 
-    it("falls back to defaultStartRating when no ratings provided", () => {
-      const seed = resolveCalibrationSeedRating({
-        defaultStartRating: 1200,
-      });
-      expect(seed).toBe(1200);
+    it("returns nothing without a rating, so the caller can use its own default", () => {
+      expect(linkedSeedRating({})).toBeNull();
+      expect(linkedSeedRating({ lichessRatings: {} })).toBeNull();
     });
   });
 });
-

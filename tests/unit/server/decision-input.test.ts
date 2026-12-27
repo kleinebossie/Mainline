@@ -11,10 +11,9 @@ import { fixedClock } from "@/lib/clock";
 import { loadMethodology } from "@/methodology";
 import {
   assembleProgramDecisionInput,
-  parsePersistedSnapshot,
   PROGRAM_DECISION_INPUT_SCHEMA_VERSION,
 } from "@/server/decision-input";
-import type { ProgramDecisionInput } from "@/lib/decision-input";
+import { programDecisionInputSchema } from "@/lib/decision-input";
 import { findRecentSkillStateSnapshots } from "@/db/decision-input";
 
 // A minimal fake that returns an empty house plus optional overrides per model.
@@ -99,8 +98,7 @@ function fakeDb(
     program: { findFirst: async () => null },
     practiceItem: { upsert: async () => ({ id: "pi_0" }) },
     importedGame: {
-      findMany: async () =>
-        (opts.unreviewedGames ?? []).map((id) => ({ id })),
+      findMany: async () => (opts.unreviewedGames ?? []).map((id) => ({ id })),
     },
     scheduleState: { findMany: async () => opts.due ?? [] },
     lichessPuzzle: { findMany: async () => [] },
@@ -169,7 +167,7 @@ describe("assembleProgramDecisionInput — the single typed state assembler (P4)
 
     // Reproducibility (L2): the same snapshot should re-parse exactly.
     expect(
-      parsePersistedSnapshot(JSON.parse(JSON.stringify(snapshot))),
+      programDecisionInputSchema.parse(JSON.parse(JSON.stringify(snapshot))),
     ).toEqual(snapshot);
 
     // The narrow slice the pure generator consumes is a projection of the snapshot.
@@ -348,27 +346,4 @@ describe("assembleProgramDecisionInput — the single typed state assembler (P4)
     expect(snapshot.trainingPreferences.userOverride).toBeNull();
     expect(snapshot.trainingPreferences.resetAt).toBeNull();
   });
-
-  it("round-trips the persisted snapshot exactly through parsePersistedSnapshot", async () => {
-    const db = fakeDb({ tacticalRating: 1500, minutesPerDay: 30 });
-    const { snapshot } = await assembleProgramDecisionInput(
-      db as never,
-      "u-rt",
-      clock,
-      cfg,
-    );
-    const json = JSON.parse(JSON.stringify(snapshot)) as ProgramDecisionInput;
-    const reparsed = parsePersistedSnapshot(json);
-    expect(reparsed).toEqual(snapshot);
-  });
-
-  it("fail-closes when a persisted snapshot has shape drift (wrong schemaVersion)", async () => {
-    const snapshot = {
-      schemaVersion: 99, // unsupported future version
-    };
-    expect(() => parsePersistedSnapshot(snapshot)).toThrow();
-  });
 });
-
-// Unused imports kept intent-explicit even when the suite grows.
-void vi;

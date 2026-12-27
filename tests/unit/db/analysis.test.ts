@@ -1,9 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  analysisCounts,
   gamesNeedingAnalysis,
-  gamesNeedingAnalysisInWindow,
   reviewedGameIds,
   saveAnalysisResult,
   unreviewedGames,
@@ -52,35 +50,15 @@ describe("db/analysis query helpers", () => {
     expect(result).toHaveLength(1);
   });
 
-  it("filters unanalysed games within a recent games window", async () => {
-    const findMany = vi.fn().mockResolvedValue([
-      { id: "g1", analysis: { id: "a1" } },
-      { id: "g2", analysis: null },
-      { id: "g3", analysis: null },
-    ]);
-    const db = { importedGame: { findMany } };
-
-    const result = await gamesNeedingAnalysisInWindow(db as never, "u1", 5);
-
-    expect(findMany).toHaveBeenCalledWith({
-      where: { userId: "u1" },
-      orderBy: [
-        { playedAt: { sort: "desc", nulls: "last" } },
-        { importedAt: "desc" },
-      ],
-      take: 5,
-      include: { analysis: { select: { id: true } } },
-    });
-    expect(result.map((g) => g.id)).toEqual(["g2", "g3"]);
-  });
-
   it("extracts reviewed game IDs from activity events", async () => {
-    const findMany = vi.fn().mockResolvedValue([
-      { payload: { gameId: "g1", scheduledCount: 1 } },
-      { payload: { gameId: "g2" } },
-      { payload: {} },
-      { payload: null },
-    ]);
+    const findMany = vi
+      .fn()
+      .mockResolvedValue([
+        { payload: { gameId: "g1", scheduledCount: 1 } },
+        { payload: { gameId: "g2" } },
+        { payload: {} },
+        { payload: null },
+      ]);
     const db = { activityEvent: { findMany } };
 
     const result = await reviewedGameIds(db as never, "u1");
@@ -96,12 +74,14 @@ describe("db/analysis query helpers", () => {
   });
 
   it("queries unreviewed scanned games excluding already reviewed ones", async () => {
-    const eventsFindMany = vi.fn().mockResolvedValue([
-      { payload: { gameId: "g1" } },
-    ]);
-    const gamesFindMany = vi.fn().mockResolvedValue([
-      { id: "g2", userId: "u1", playedAt: new Date(1_700_000_000_000) },
-    ]);
+    const eventsFindMany = vi
+      .fn()
+      .mockResolvedValue([{ payload: { gameId: "g1" } }]);
+    const gamesFindMany = vi
+      .fn()
+      .mockResolvedValue([
+        { id: "g2", userId: "u1", playedAt: new Date(1_700_000_000_000) },
+      ]);
     const db = {
       activityEvent: { findMany: eventsFindMany },
       importedGame: { findMany: gamesFindMany },
@@ -127,9 +107,11 @@ describe("db/analysis query helpers", () => {
 
   it("queries unreviewed scanned games when no reviews exist", async () => {
     const eventsFindMany = vi.fn().mockResolvedValue([]);
-    const gamesFindMany = vi.fn().mockResolvedValue([
-      { id: "g1", userId: "u1", playedAt: new Date(1_700_000_000_000) },
-    ]);
+    const gamesFindMany = vi
+      .fn()
+      .mockResolvedValue([
+        { id: "g1", userId: "u1", playedAt: new Date(1_700_000_000_000) },
+      ]);
     const db = {
       activityEvent: { findMany: eventsFindMany },
       importedGame: { findMany: gamesFindMany },
@@ -190,19 +172,6 @@ describe("db/analysis query helpers", () => {
         rawFeatures: mockRawFeatures,
         analyzedAt: expect.any(Date),
       },
-    });
-  });
-
-  it("returns analysis counts for user games", async () => {
-    const db = {
-      analysisResult: { count: vi.fn().mockResolvedValue(15) },
-      importedGame: { count: vi.fn().mockResolvedValue(20) },
-    };
-
-    const counts = await analysisCounts(db as never, "u1");
-    expect(counts).toEqual({
-      analysed: 15,
-      total: 20,
     });
   });
 });

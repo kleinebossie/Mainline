@@ -60,7 +60,10 @@ describe("practice level (research-1.5.0)", () => {
         cfg,
       );
       attempts.push(
-        attempt(random() < expectedScore(1500, ratingTarget, 400), ratingTarget),
+        attempt(
+          random() < expectedScore(1500, ratingTarget, 400),
+          ratingTarget,
+        ),
       );
     }
     const level = practiceRating({ startRating: 900, attempts }, cfg);
@@ -135,11 +138,12 @@ describe("theme rotation (research-1.5.0)", () => {
   });
 
   it("only uses themes that Lichess publishes", async () => {
-    const { LICHESS_PUZZLE_THEMES } = await import(
-      "@/integrations/puzzles/themes"
-    );
+    const { LICHESS_PUZZLE_THEMES } =
+      await import("@/integrations/puzzles/themes");
     const known = new Set<string>(LICHESS_PUZZLE_THEMES);
-    for (const pool of Object.values(cfg.difficulty.themeRotation!.poolByBand)) {
+    for (const pool of Object.values(
+      cfg.difficulty.themeRotation!.poolByBand,
+    )) {
       for (const theme of pool.value) expect(known).toContain(theme);
     }
   });

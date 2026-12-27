@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import { servoOffset } from "@/engine/math/servo";
 import { packToBudget } from "@/engine/math/packing";
-import { stableSortByScoreDesc } from "@/engine/math/weighted-sort";
 import { glickoConfidenceInterval } from "@/engine/math/glicko";
 import { runningProportion } from "@/engine/math/estimate";
 
@@ -127,17 +126,72 @@ describe("packToBudget", () => {
 
     it("share their limit and leave the rest to other work", () => {
       const ordered = [reviews("a", 1, 100), reviews("b", 8, 1), puzzles];
-      expect(minutes(packToBudget(ordered, 20, { limitedMinutes: 10 }))).toEqual([10, 10]);
+      expect(
+        minutes(packToBudget(ordered, 20, { limitedMinutes: 10 })),
+      ).toEqual([10, 10]);
     });
 
     it("always start with one unit, even above the limit", () => {
       const ordered = [reviews("a", 8, 2), puzzles];
-      expect(minutes(packToBudget(ordered, 10, { limitedMinutes: 5 }))).toEqual([8, 2]);
+      expect(minutes(packToBudget(ordered, 10, { limitedMinutes: 5 }))).toEqual(
+        [8, 2],
+      );
     });
 
     it("take back time that nothing else can use", () => {
       const ordered = [reviews("a", 1, 100), puzzles];
-      expect(minutes(packToBudget(ordered, 40, { limitedMinutes: 10 }))).toEqual([25, 15]);
+      expect(
+        minutes(packToBudget(ordered, 40, { limitedMinutes: 10 })),
+      ).toEqual([25, 15]);
+    });
+  });
+
+  describe("block limits", () => {
+    const work = (id: string, maxUnits = 100) => ({
+      id,
+      estMinutes: 0,
+      divisible: { perUnitMinutes: 1, maxUnits },
+    });
+    const sizes = (packed: ReturnType<typeof packToBudget>) =>
+      packed.map((p) => p.allocatedMinutes);
+
+    it("stop one block from filling a session that has other work", () => {
+      expect(
+        sizes(packToBudget([work("a"), work("b")], 20, { maxItemMinutes: 10 })),
+      ).toEqual([10, 10]);
+      expect(
+        sizes(packToBudget([work("a")], 20, { maxItemMinutes: 10 })),
+      ).toEqual([20]);
+    });
+
+    it("give a leftover to the planned block instead of a tiny new one", () => {
+      expect(
+        sizes(
+          packToBudget([work("a"), work("b"), work("c")], 22, {
+            maxItemMinutes: 10,
+            minItemMinutes: 5,
+          }),
+        ),
+      ).toEqual([12, 10]);
+    });
+
+    it("never go over the budget", () => {
+      const items = [
+        work("a", 7),
+        { id: "fixed", estMinutes: 15 },
+        work("b"),
+        { ...work("c"), limited: true },
+      ];
+      for (let budget = 1; budget <= 90; budget += 1) {
+        const total = sizes(
+          packToBudget(items, budget, {
+            limitedMinutes: 10,
+            maxItemMinutes: budget / 2,
+            minItemMinutes: 5,
+          }),
+        ).reduce((sum, minutes) => sum + minutes, 0);
+        expect(total).toBeLessThanOrEqual(budget);
+      }
     });
   });
 });
@@ -169,23 +223,5 @@ describe("runningProportion", () => {
     const folded = runningProportion(1, 2, 0, 2);
     expect(folded.estimate).toBe(0.5);
     expect(folded.sampleSize).toBe(4);
-  });
-});
-
-describe("stableSortByScoreDesc", () => {
-  it("sorts by score desc, breaking ties by the id tiebreak (asc)", () => {
-    const items = [
-      { id: "play", score: 3 },
-      { id: "analyse", score: 3 },
-      { id: "endgame", score: 2 },
-      { id: "calc", score: 2 },
-    ];
-    expect(
-      stableSortByScoreDesc(
-        items,
-        (i) => i.score,
-        (i) => i.id,
-      ).map((i) => i.id),
-    ).toEqual(["analyse", "play", "calc", "endgame"]);
   });
 });

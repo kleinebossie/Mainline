@@ -183,7 +183,6 @@ describe("explicit Replan completed-work preservation", () => {
   it("rechecks started Today under the program mutation lock", async () => {
     const updateMany = vi.fn();
     const create = vi.fn();
-    const afterSave = vi.fn();
     const tx = {
       $queryRaw: vi.fn(),
       program: {
@@ -207,7 +206,7 @@ describe("explicit Replan completed-work preservation", () => {
         exposedAt: new Date("2026-07-13T08:30:00Z"),
         items: [],
       },
-      { preventStartedReplacement: true, afterSave },
+      { preventStartedReplacement: true },
     );
 
     expect(tx.$queryRaw).toHaveBeenCalledOnce();
@@ -230,7 +229,6 @@ describe("explicit Replan completed-work preservation", () => {
     });
     expect(updateMany).not.toHaveBeenCalled();
     expect(create).not.toHaveBeenCalled();
-    expect(afterSave).not.toHaveBeenCalled();
   });
 
   it("reuses an existing session date when duplicate build requests arrive", async () => {

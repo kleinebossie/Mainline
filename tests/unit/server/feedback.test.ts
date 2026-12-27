@@ -4,8 +4,6 @@ import { fixedClock } from "@/lib/clock";
 import { EMPTY_TRAINING_PREFERENCES } from "@/lib/decision-input";
 import {
   claimTrainingFeedbackPrompt,
-  resetTrainingPreferences,
-  setPositiveTrainingPreference,
   submitProductFeedback,
   submitTrainingFeedback,
 } from "@/server/feedback";
@@ -142,7 +140,7 @@ describe("P8 feedback service", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  it("stores product feedback separately with safe route and version context", async () => {
+  it("stores product feedback separately with its methodology version", async () => {
     const create = vi.fn().mockResolvedValue({ id: "product-1" });
     const tx = {
       productFeedback: {
@@ -160,7 +158,6 @@ describe("P8 feedback service", () => {
         requestId: "request-product-1",
         category: "bug",
         message: "The board did not load.",
-        routeContext: "/train/private-item?token=secret",
         contactAllowed: false,
       },
       fixedClock(AT),
@@ -168,7 +165,6 @@ describe("P8 feedback service", () => {
     expect(create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         requestId: "request-product-1",
-        routeContext: "/train/[itemId]",
         methodologyVersion: "research-1.5.0",
         occurredAt: new Date(AT),
       }),
@@ -263,26 +259,6 @@ describe("P8 feedback service", () => {
         }),
       ],
       skipDuplicates: true,
-    });
-  });
-
-  it("supports a positive-only override and a non-destructive reset", async () => {
-    const upsert = vi.fn().mockResolvedValue({});
-    const tx = { trainingPreferenceState: { upsert } };
-    const db = {
-      $transaction: (run: (value: typeof tx) => unknown) => run(tx),
-    };
-    await setPositiveTrainingPreference(db as never, "user-1", {
-      activityType: "puzzle_theme",
-    });
-    expect(upsert.mock.calls[0]?.[0].update.userOverride).toMatchObject({
-      enjoyment: { puzzle_theme: 1 },
-    });
-
-    await resetTrainingPreferences(db as never, "user-1", fixedClock(AT));
-    expect(upsert.mock.calls[1]?.[0].update).toMatchObject({
-      resetAt: new Date(AT),
-      preferences: { evidenceCount: 0 },
     });
   });
 });

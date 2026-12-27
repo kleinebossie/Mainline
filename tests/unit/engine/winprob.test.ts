@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { winProb, evalToWinProb, winProbDrop } from "@/engine/math/winprob";
+import { winProb, winProbDrop } from "@/engine/math/winprob";
 
 describe("winProb", () => {
   it("is 0.5 at equality and monotonic in cp", () => {
@@ -22,12 +22,6 @@ describe("winProb", () => {
     expect(winProb(10_000)).toBeCloseTo(1, 6);
     expect(winProb(100_000)).toBeCloseTo(1, 6);
     expect(winProb(-100_000)).toBeCloseTo(0, 6);
-  });
-
-  it("evalToWinProb treats a forced mate as a certain win/loss", () => {
-    expect(evalToWinProb({ cp: 0, mate: 3 })).toBe(1);
-    expect(evalToWinProb({ cp: 0, mate: -2 })).toBe(0);
-    expect(evalToWinProb({ cp: 120, mate: null })).toBeCloseTo(winProb(120), 9);
   });
 });
 

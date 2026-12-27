@@ -129,23 +129,13 @@ describe("applySuccessBiasTiebreak", () => {
   it("puts wins first within a same-day group when wins are favored", () => {
     const games = [...dayGames(0), ...dayGames(1)];
     const ordered = applySuccessBiasTiebreak(games, 0.7);
-    expect(ordered.map((g) => g.id)).toEqual([
-      "d0-a",
-      "d0-b",
-      "d1-a",
-      "d1-b",
-    ]);
+    expect(ordered.map((g) => g.id)).toEqual(["d0-a", "d0-b", "d1-a", "d1-b"]);
   });
 
   it("puts non-wins first when losses are favored", () => {
     const games = [...dayGames(0), ...dayGames(1)];
     const ordered = applySuccessBiasTiebreak(games, 0.3);
-    expect(ordered.map((g) => g.id)).toEqual([
-      "d0-b",
-      "d0-a",
-      "d1-b",
-      "d1-a",
-    ]);
+    expect(ordered.map((g) => g.id)).toEqual(["d0-b", "d0-a", "d1-b", "d1-a"]);
   });
 
   it("never moves a game across day groups", () => {

@@ -6,7 +6,9 @@ const db = vi.hoisted(() => ({
 }));
 
 vi.mock("@/db/client", () => ({
-  prisma: { platformConnection: { upsert: db.upsert, findUnique: db.findUnique } },
+  prisma: {
+    platformConnection: { upsert: db.upsert, findUnique: db.findUnique },
+  },
 }));
 
 import {

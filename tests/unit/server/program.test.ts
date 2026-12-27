@@ -221,7 +221,6 @@ describe("generateAndSaveProgram + getTodayProgram (round-trip)", () => {
     expect(parsed).toEqual(persisted);
     expect(parsed.weeklyFocus.id).toBe("focus1");
     expect(parsed.weeklyFocus.focusAreas.length).toBeGreaterThan(0);
-    expect(savedRecommendationExposures.get(db)).toHaveLength(3);
 
     const today = await getTodayProgram(db, "u1");
     expect(today).not.toBeNull();
@@ -231,12 +230,12 @@ describe("generateAndSaveProgram + getTodayProgram (round-trip)", () => {
     expect(today!.honesty.processGoal.length).toBeGreaterThan(0);
     expect(today!.honesty.expectations.length).toBeGreaterThan(0);
 
-    // Same order as the generator golden at b1200_1600 / 30 min (Goal 1: time-divisible
-    // puzzles fit a third item within the budget).
-    expect(today!.items.map((i) => i.label)).toEqual([
-      "Analyse your own games",
-      "Puzzles at your level",
-      "Calculation / Visualisation drill",
+    expect(savedRecommendationExposures.get(db)).toHaveLength(
+      today!.items.length,
+    );
+    expect(today!.items.map((i) => i.activityType)).toEqual([
+      "analyse",
+      "puzzle_theme",
     ]);
 
     // Every item carries a graded, snapshotted "why" (L3).
@@ -253,15 +252,9 @@ describe("generateAndSaveProgram + getTodayProgram (round-trip)", () => {
     expect(tactics.externalUrl).toBe("https://lichess.org/training/mix");
     // Level 1300 minus the offset an 80% success target implies on the Elo scale.
     expect(tactics.params.targetRating).toBe(1059);
-    expect(tactics.params.themes).toEqual([
-      "fork",
-      "pin",
-      "discoveredAttack",
-    ]);
-    // estMinutes is the visible time cap the packer ALLOTTED (Goal 1):
-    // 15 pattern puzzles fit under a whole-minute 12 min cap.
-    expect(tactics.estMinutes).toBe(12);
-    expect(tactics.params.count).toBe(15);
+    expect(tactics.params.themes).toEqual(["fork", "pin", "discoveredAttack"]);
+    // Half of the session goes to the game review, so the puzzles get the other half.
+    expect(tactics.estMinutes).toBe(15);
     expect("dueItemRefs" in tactics.params).toBe(false);
   });
 
