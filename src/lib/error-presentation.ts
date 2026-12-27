@@ -119,8 +119,7 @@ export function presentError(
   if (looksLikeNetworkFailure(error)) {
     return {
       heading: "Connection lost",
-      message:
-        "Could not reach Mainline. Check your connection and try again.",
+      message: "Could not reach Mainline. Check your connection and try again.",
     };
   }
 

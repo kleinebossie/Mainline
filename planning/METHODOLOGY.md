@@ -1124,6 +1124,24 @@ priorities remain based on measured work; it is Grade A, Tier 1, cited to `heck2
 Product feedback is a separate operational record. Its free text and safe route context never enter
 the Methodology, training outcomes, decision input, or preference rollup.
 
+### Session balance and puzzle level (`research-1.5.0`)
+
+The puzzle level follows first attempts at new puzzles with a logistic rating update
+(`glickman2012`). Repeats never move it, because a remembered answer is not evidence of skill. The
+puzzle rating to aim at follows from the success target on the same scale, so the two cannot
+disagree. The step sizes are Grade C best guesses.
+
+Theme choice favors themes that were missed often or not trained recently. The number of themes per
+block follows the practice structure of the level: one, then a small set, then a mix. The miss rate
+per theme only orders themes. It is not a skill estimate, and the app does not show it as one.
+
+No activity may take more than half of a session while another one can use the time. The reason is
+`southwick2026`: among 44,213 Chess.com players, an hour of deliberate practice went with about 3.6
+times the rating gain of an hour of playing. The study is observational, and only its abstract was
+read for this release. The limit itself (one half) is a Grade C best guess. Reviews and drills share
+the same limit, and one endgame per session keeps a new player from meeting the whole endgame
+curriculum at once.
+
 Everything here ships as a **clearly-labelled best-guess**, defaults conservatively, and is a candidate
 for resolution by the app's own outcome telemetry (the built-in study, VISION §7). The app is uniquely
 positioned to generate the dose-response and plateau evidence the literature lacks.

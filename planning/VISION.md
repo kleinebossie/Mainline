@@ -4,9 +4,9 @@ This document provides the high-level product vision, brand principles, and syst
 
 ## Context Pointers
 
-- **Technical Plan**: Read [BUILD.md](file:///home/joebos/programming/Mainline/planning/BUILD.md) to inspect engine architecture, data schemas, and the 0-to-1 build specification.
-- **Methodology**: Read [METHODOLOGY.md](file:///home/joebos/programming/Mainline/planning/METHODOLOGY.md) to inspect evidence grades, citations, and research seams.
-- **Release and Operations**: Read [SHIPPING.md](file:///home/joebos/programming/Mainline/planning/SHIPPING.md) and [OPERATIONS.md](file:///home/joebos/programming/Mainline/planning/OPERATIONS.md) for launch stages and operational procedures.
+- **Technical Plan**: Read [BUILD.md](BUILD.md) to inspect engine architecture, data schemas, and the 0-to-1 build specification.
+- **Methodology**: Read [METHODOLOGY.md](METHODOLOGY.md) to inspect evidence grades, citations, and research seams.
+- **Release and Operations**: Read [SHIPPING.md](SHIPPING.md) and [OPERATIONS.md](OPERATIONS.md) for launch stages and operational procedures.
 
 ---
 
@@ -64,10 +64,10 @@ This separation enables development of the core engine while research evolves. S
 
 ## 5. The User Experience Flow
 
-1. **Sign In**: Authenticate using an existing account (such as Google or Lichess OAuth).
-2. **Connect Platforms**: Link Lichess and Chess.com accounts to import real games and ratings.
-3. **Assess and Calibrate**: Complete a brief tactical calibration and set daily time constraints and goals.
-4. **Receive Daily Program**: Access a personalized daily session with visible evidence rationales.
+1. **See the Point First**: Enter a Lichess or Chess.com username on the home page. Stockfish finds one costly mistake to replay, before any account exists.
+2. **Set Up**: Choose the minutes per day and the time controls you play. Link a username or skip it, then solve three puzzles for a starting level.
+3. **Receive a Daily Session**: Open Today and press Start. Every block has a visible reason and evidence grade.
+4. **Keep It**: Sign in with Google or Lichess at any time. Guest training moves to the account.
 5. **Train and Track**: Complete in-app drills with automatic outcome recording and log external study.
 6. **Adaptive Revision**: Watch upcoming sessions adapt as new game results and drill outcomes arrive.
 

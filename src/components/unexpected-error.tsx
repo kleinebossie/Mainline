@@ -61,9 +61,7 @@ export function UnexpectedError({
       </div>
 
       <div className="mt-10 border-t border-line pt-4 font-mono text-[0.68rem] leading-relaxed text-graphite">
-        <p>
-          Error reports strip out game data, credentials, and form text.
-        </p>
+        <p>Error reports strip out game data, credentials, and form text.</p>
         {error.digest && <p className="mt-1">Reference: {error.digest}</p>}
       </div>
     </section>

@@ -18,11 +18,7 @@ const SheetPortal = ({
   if (typeof window === "undefined") {
     return <>{children}</>;
   }
-  return (
-    <DialogPrimitive.Portal {...props}>
-      {children}
-    </DialogPrimitive.Portal>
-  );
+  return <DialogPrimitive.Portal {...props}>{children}</DialogPrimitive.Portal>;
 };
 
 const SheetOverlay = React.forwardRef<
@@ -51,8 +47,7 @@ const sheetVariants = cva(
           "inset-x-0 bottom-0 max-h-[85vh] rounded-t-lg border-t border-line data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
         right:
           "inset-y-0 right-0 h-full w-full max-w-md rounded-l-lg border-l border-line data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right",
-        left:
-          "inset-y-0 left-0 h-full w-full max-w-md rounded-r-lg border-r border-line data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left",
+        left: "inset-y-0 left-0 h-full w-full max-w-md rounded-r-lg border-r border-line data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left",
       },
     },
     defaultVariants: {
@@ -62,7 +57,8 @@ const sheetVariants = cva(
 );
 
 export interface SheetContentProps
-  extends React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>,
+  extends
+    React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>,
     VariantProps<typeof sheetVariants> {}
 
 const SheetContent = React.forwardRef<

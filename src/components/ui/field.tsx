@@ -25,7 +25,10 @@ export function Field({
   const errorId = `${fieldId}-error`;
 
   return (
-    <div className={cn("flex flex-col gap-1.5 text-left", className)} {...props}>
+    <div
+      className={cn("flex flex-col gap-1.5 text-left", className)}
+      {...props}
+    >
       {label && (
         <label
           htmlFor={fieldId}

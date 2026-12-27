@@ -159,9 +159,7 @@ export async function submitTrainingFeedback(
       : null;
     const programId = item?.programId ?? input.programId ?? null;
     if (input.programId && item && input.programId !== item.programId) {
-      throw expectedError.badRequest(
-        "That session and block do not match.",
-      );
+      throw expectedError.badRequest("That session and block do not match.");
     }
     if (!item && programId) await requireOwnedProgram(tx, userId, programId);
 

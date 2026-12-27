@@ -39,8 +39,7 @@ const STUB_RELEASE = freezeMetadata({
   channel: "stub",
   releasedOn: "2026-06-21",
   sourceDocument: "planning/METHODOLOGY.md",
-  summary:
-    "Pre-release initial configuration retained for historic programs.",
+  summary: "Pre-release initial configuration retained for historic programs.",
   retainedBestGuesses: [],
   deliberateStubs: [
     "The complete methodology was not yet released as the active configuration.",

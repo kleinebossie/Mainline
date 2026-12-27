@@ -87,8 +87,7 @@ function WhyItem({ item, titled }: { item: Rationale; titled: boolean }) {
       <EvidenceChip grade={item.evidenceGrade} className="self-start" />
       <p className="text-sm leading-relaxed text-graphite">
         {grade.detail} {TIER_NOTE[item.evidenceTier]}
-        {item.soften &&
-          " Treat this as a starting point, not a proven rule."}
+        {item.soften && " Treat this as a starting point, not a proven rule."}
       </p>
       {confidence && (
         <p className="text-sm leading-relaxed text-graphite">{confidence}</p>

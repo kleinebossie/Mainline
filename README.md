@@ -30,12 +30,12 @@ No ads, no paid tier, no chatbot or language model. Without an account, your tra
 
 No study has proven that a chess training method raises ratings, and Mainline never promises rating points. Every block has a "Why this?" sheet with a plain explanation, a source, and one of four grades:
 
-| Grade | Label | Meaning |
-| :--- | :--- | :--- |
-| A (`!!`) | **Strong evidence** | Several good studies agree on this. |
-| B (`!`) | **Some evidence** | Good studies point this way, but few have repeated it. |
-| C (`?!`) | **Best guess** | This makes sense in theory. Nobody has tested it directly. |
-| D (`??`) | **Not supported** | Popular advice that the data does not back up. |
+| Grade    | Label               | Meaning                                                    |
+| :------- | :------------------ | :--------------------------------------------------------- |
+| A (`!!`) | **Strong evidence** | Several good studies agree on this.                        |
+| B (`!`)  | **Some evidence**   | Good studies point this way, but few have repeated it.     |
+| C (`?!`) | **Best guess**      | This makes sense in theory. Nobody has tested it directly. |
+| D (`??`) | **Not supported**   | Popular advice that the data does not back up.             |
 
 ## Architecture: engine vs methodology
 
@@ -63,16 +63,16 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-| Command | Action |
-| :--- | :--- |
-| `npm run dev` | Starts the Next.js dev server and checks Stockfish WASM assets. |
-| `npm run build` | Generates the Prisma client and runs a production build. |
-| `npm run typecheck` | Runs TypeScript typechecking (`tsc --noEmit`). |
-| `npm run lint` | Runs ESLint and codebase checks. |
-| `npm test` | Runs Vitest unit and engine tests. |
-| `npm run test:guards` | Runs architecture and methodology boundary tests. |
-| `npm run test:e2e` | Runs Playwright end-to-end tests against a test database. |
-| `npm run format` | Formats source files with Prettier. |
+| Command               | Action                                                          |
+| :-------------------- | :-------------------------------------------------------------- |
+| `npm run dev`         | Starts the Next.js dev server and checks Stockfish WASM assets. |
+| `npm run build`       | Generates the Prisma client and runs a production build.        |
+| `npm run typecheck`   | Runs TypeScript typechecking (`tsc --noEmit`).                  |
+| `npm run lint`        | Runs ESLint and codebase checks.                                |
+| `npm test`            | Runs Vitest unit and engine tests.                              |
+| `npm run test:guards` | Runs architecture and methodology boundary tests.               |
+| `npm run test:e2e`    | Runs Playwright end-to-end tests against a test database.       |
+| `npm run format`      | Formats source files with Prettier.                             |
 
 ## License and issues
 
