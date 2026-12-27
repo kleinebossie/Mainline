@@ -57,6 +57,21 @@ describe("stepSolve pure state machine", () => {
     expect(result2.state.cursor).toBe(3);
   });
 
+  it("accepts a checkmate that differs from the stored line", () => {
+    const result = stepSolve(
+      {
+        position: "6k1/5ppp/8/8/8/8/8/K2RR3 w - - 0 1",
+        solutionLine: ["e1e8"],
+        cursor: 0,
+        startedMs: 0,
+        attempts: 0,
+      },
+      { san: "Rd8#", atMs: 10 },
+    );
+    expect(result.step).toBe("solved");
+    expect(result.state.attempts).toBe(0);
+  });
+
   it("resets a wrong later move to the current multi-move checkpoint", () => {
     const initialState: SolveState = {
       position: startFen,

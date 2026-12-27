@@ -49,6 +49,15 @@ const recentSuccessByTrackSchema = z
   })
   .strict();
 
+/** First attempts at fresh puzzles, oldest first. Interpretation remains in methodology. */
+const practiceAttemptSchema = z
+  .object({
+    puzzleRating: z.number().finite(),
+    themes: z.array(z.string().min(1).max(80)).max(40),
+    correct: z.boolean(),
+  })
+  .strict();
+
 /** Descriptive activity rollups derived from immutable events. */
 const activityRecencySchema = z
   .object({
@@ -139,6 +148,8 @@ export const programDecisionInputSchema = z
     dueWork: z.array(decisionDueItemSchema).max(500),
     activityRecency: activityRecencySchema,
     recentSuccessByTrack: recentSuccessByTrackSchema,
+    // Optional because programs saved before research-1.5.0 do not have it.
+    practiceAttempts: z.array(practiceAttemptSchema).max(500).optional(),
     weaknessSignals: z
       .array(
         z

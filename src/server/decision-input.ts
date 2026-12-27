@@ -8,6 +8,7 @@ import {
   interpretGameFeatures,
   type Band,
   type MethodologyConfig,
+  type PracticeAttempt,
   type WeaknessSignal,
 } from "@/methodology";
 import { type Clock } from "@/lib/clock";
@@ -29,7 +30,7 @@ import {
   gatherFeatures,
   gatherRecentSuccessByTrack,
   resolveLibraryRating,
-  resolveTacticalRating,
+  resolvePracticeLevel,
 } from "@/server/profile";
 
 type Db = Pick<
@@ -73,6 +74,7 @@ export interface AssembledSnapshot {
       resourceFit: Readonly<Record<string, number>>;
     };
     recentSuccessByTrack: { pattern?: number; calculation?: number };
+    practiceAttempts: readonly PracticeAttempt[];
     hasUnreviewedGames: boolean;
   };
 }
@@ -86,7 +88,8 @@ export async function assembleProgramDecisionInput(
 ): Promise<AssembledSnapshot> {
   const assembledAt = clock.now();
 
-  const tacticalRating = await resolveTacticalRating(db, userId, cfg);
+  const practiceLevel = await resolvePracticeLevel(db, userId, cfg);
+  const tacticalRating = practiceLevel.rating;
   const band = bandForRating(tacticalRating, cfg);
   const libraryRating = await resolveLibraryRating(db, userId, cfg);
   const libraryBand = bandForRating(libraryRating, cfg);
@@ -162,6 +165,10 @@ export async function assembleProgramDecisionInput(
     dueWork,
     activityRecency,
     recentSuccessByTrack,
+    practiceAttempts: practiceLevel.attempts.map((attempt) => ({
+      ...attempt,
+      themes: [...attempt.themes],
+    })),
     weaknessSignals: weaknessSignals.map((s) => ({
       dimension: s.dimension,
       severity: s.severity,
@@ -199,6 +206,7 @@ export async function assembleProgramDecisionInput(
         resourceFit,
       },
       recentSuccessByTrack,
+      practiceAttempts: practiceLevel.attempts,
       hasUnreviewedGames,
     },
   };

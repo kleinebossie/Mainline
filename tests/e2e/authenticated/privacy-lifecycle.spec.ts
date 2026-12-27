@@ -22,7 +22,7 @@ import { connectionsRouter } from "@/server/routers/connections";
 import { requireDisposablePlaywrightDatabaseUrl } from "../setup/database";
 
 const PREFIX = "wave1_privacy_lifecycle";
-const METHODOLOGY_VERSION = "research-1.4.0";
+const METHODOLOGY_VERSION = "research-1.5.0";
 const FIXED_AT = new Date("2040-02-02T12:00:00.000Z");
 const SNAPSHOT_AT = new Date("2040-02-03T12:00:00.000Z");
 const PURGE_AT = new Date("2040-02-04T12:00:00.000Z");

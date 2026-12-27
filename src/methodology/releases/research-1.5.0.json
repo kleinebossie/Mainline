@@ -1,0 +1,25 @@
+{
+  "version": "research-1.5.0",
+  "channel": "research",
+  "releasedOn": "2026-12-27",
+  "sourceDocument": "planning/METHODOLOGY.md",
+  "summary": "Keeps the puzzle level current from first attempts, derives puzzle difficulty from the success target, and rotates tactical themes instead of repeating one.",
+  "retainedBestGuesses": [
+    "Step sizes, the provisional window, theme pools, set sizes, and rotation weights are Grade C product best guesses."
+  ],
+  "deliberateStubs": [
+    "Per-theme mastery is a smoothed miss rate for ordering only and is not reported as a skill estimate."
+  ],
+  "evidenceChanges": [
+    "Added a logistic rating update (glickman2012) over first attempts with fresh puzzles.",
+    "Replaced the contested per-band rating offsets with the offset the success target implies on the same scale.",
+    "Applied the existing blocked, clustered, and interleaved practice structure to puzzle selection."
+  ],
+  "aggregateBasis": "None. No Mainline aggregate has informed this release.",
+  "limitations": [
+    "The practice level describes puzzle performance in Mainline. It does not predict a playing rating.",
+    "The effect of theme rotation on chess improvement has not been measured."
+  ],
+  "rollbackNotes": "Restore research-1.4.0 if puzzle difficulty drifts. Programs created under 1.5.0 keep their version for replay.",
+  "rollbackVersion": "research-1.4.0"
+}

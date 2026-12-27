@@ -8,6 +8,7 @@ import {
   practiceStructure,
   prioritizeDailyMix,
   rationaleFor,
+  selectPracticeThemes,
   targetPuzzleRating,
   useWorkedExample,
   type Band,
@@ -19,6 +20,7 @@ import {
   type MethodologyConfig,
   type CandidateBookResource,
   type MixPreferences,
+  type PracticeAttempt,
   type PracticeStructureKind,
   type Tier,
   type Track,
@@ -34,6 +36,8 @@ export type ProgramBookResource = CandidateBookResource;
 
 export interface ProgramItemParams {
   theme: string | null;
+  /** Themes of a pattern block in serving order. Absent before research-1.5.0. */
+  themes?: string[];
   track: Track | null;
   targetRating?: number;
   successTarget?: number;
@@ -93,6 +97,8 @@ export interface GenerateProgramInput {
     resourceFit?: Readonly<Record<string, number>>;
   };
   recentSuccessByTrack?: { pattern?: number; calculation?: number };
+  /** First attempts at fresh puzzles, oldest first. */
+  practiceAttempts?: readonly PracticeAttempt[];
   /** False removes the analyse candidate: no unreviewed scanned games exist to review. */
   hasUnreviewedGames?: boolean;
   clock: Clock;
@@ -319,14 +325,35 @@ export function generateProgram(
         },
         cfg,
       );
+      const structure = practiceStructure({ band }, cfg);
+      const defaultTheme = cfg.activities.find(
+        (activity) => activity.id === candidate.activityId,
+      )?.resourceTheme;
+      const themes =
+        candidate.track === "pattern"
+          ? selectPracticeThemes(
+              {
+                band,
+                structure,
+                attempts: input.practiceAttempts ?? [],
+                requiredTheme:
+                  candidate.resourceTheme !== defaultTheme
+                    ? candidate.resourceTheme
+                    : null,
+              },
+              cfg,
+            )
+          : [];
       params = {
-        theme: candidate.resourceTheme,
+        // A mixed block has no single theme, and naming one would give the pattern away.
+        theme: themes.length > 1 ? "mix" : (themes[0] ?? candidate.resourceTheme),
+        ...(themes.length > 0 ? { themes } : {}),
         track: candidate.track,
         targetRating: target.ratingTarget,
         successTarget: target.successTarget,
         // Fall back to the methodology dose when per-puzzle timing is unconfigured.
         count: p.units ?? dose,
-        structure: practiceStructure({ band }, cfg),
+        structure,
         workedExample: useWorkedExample({ band }, cfg),
         ...(candidate.fitExplanation
           ? { fitExplanation: packFitExplanation(candidate.fitExplanation) }
@@ -375,7 +402,7 @@ export function generateProgram(
       activityId: candidate.activityId,
       activityType: candidate.activityType,
       label: candidate.label,
-      resourceTheme: candidate.resourceTheme,
+      resourceTheme: params.theme,
       params,
       dimensionsTargeted: candidate.dimensionsTargeted,
       estMinutes,

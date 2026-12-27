@@ -17,7 +17,7 @@ import {
 
 const FIXED_AT = new Date("2026-07-18T12:00:00.000Z");
 const SESSION_EXPIRES = new Date("2099-01-01T00:00:00.000Z");
-const METHODOLOGY_VERSION = "research-1.4.0";
+const METHODOLOGY_VERSION = "research-1.5.0";
 
 async function storageState(user: SeededUser) {
   const token = await encodePlaywrightSessionToken(user);

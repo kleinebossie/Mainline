@@ -117,6 +117,8 @@ export async function findDueScheduleStates(
     where: { userId, due: { lte: asOf } },
     select: { itemRef: true, itemType: true, due: true },
     orderBy: { due: "asc" },
+    // The decision snapshot accepts 500 due items; a longer backlog waits its turn.
+    take: 500,
   });
 }
 
@@ -182,14 +184,38 @@ export async function findRatingSnapshots(
   });
 }
 
-/** Recent puzzle-attempt outcomes with their item's params (for the success servo). */
+/** First attempts from puzzle blocks, oldest first. Reviews repeat a puzzle, so they are out. */
+export async function findFreshPuzzleAttempts(
+  db: Pick<PrismaClient, "activityEvent">,
+  userId: string,
+  options: { limit: number; since: Date | null },
+) {
+  const rows = await db.activityEvent.findMany({
+    where: {
+      userId,
+      type: "puzzle_attempt",
+      programItem: { activityType: "puzzle_theme" },
+      ...(options.since ? { occurredAt: { gte: options.since } } : {}),
+    },
+    select: { payload: true },
+    orderBy: [{ occurredAt: "desc" }, { id: "desc" }],
+    take: options.limit,
+  });
+  return rows.reverse();
+}
+
+/** Recent fresh-puzzle outcomes with their item's params (for the success servo). */
 export async function findRecentPuzzleAttempts(
   db: Pick<PrismaClient, "activityEvent">,
   userId: string,
   limit: number,
 ) {
   return db.activityEvent.findMany({
-    where: { userId, type: "puzzle_attempt" },
+    where: {
+      userId,
+      type: "puzzle_attempt",
+      programItem: { activityType: "puzzle_theme" },
+    },
     select: { payload: true, programItem: { select: { params: true } } },
     orderBy: { occurredAt: "desc" },
     take: limit,

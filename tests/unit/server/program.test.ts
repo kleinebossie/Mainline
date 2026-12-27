@@ -250,8 +250,14 @@ describe("generateAndSaveProgram + getTodayProgram (round-trip)", () => {
     const tactics = today!.items.find(
       (i) => i.label === "Themed tactics (reflective)",
     )!;
-    expect(tactics.externalUrl).toBe("https://lichess.org/training/fork");
-    expect(tactics.params.targetRating).toBe(1150);
+    expect(tactics.externalUrl).toBe("https://lichess.org/training/mix");
+    // Level 1300 minus the offset an 80% success target implies on the Elo scale.
+    expect(tactics.params.targetRating).toBe(1059);
+    expect(tactics.params.themes).toEqual([
+      "fork",
+      "pin",
+      "discoveredAttack",
+    ]);
     // estMinutes is the visible time cap the packer ALLOTTED (Goal 1):
     // 15 pattern puzzles fit under a whole-minute 12 min cap.
     expect(tactics.estMinutes).toBe(12);

@@ -16,6 +16,7 @@ import type {
 } from "@/methodology/schema/config";
 import type { RawGameFeatures } from "@/lib/raw-features";
 import type { BookPosition } from "@/lib/tracker";
+import { expectedScore, ratingOffsetForSuccess } from "@/engine/math/elo";
 import { servoOffset } from "@/engine/math/servo";
 import { fsrsStep, type FsrsGrade, type FsrsState } from "@/engine/math/fsrs";
 import { glickoConfidenceInterval } from "@/engine/math/glicko";
@@ -1196,6 +1197,24 @@ export function targetPuzzleRating(
     ? d.beginnerSuccessTarget
     : trackCfg.successTarget;
   const target = targetGV.value;
+  const clampTarget = (rating: number) =>
+    Math.round(clamp(rating, d.ratingFloor.value, d.ratingCeil.value));
+  // From research-1.5.0 the user's rating follows their results, so the offset is the one
+  // the success target implies on the Elo scale. Adding the servo would correct twice.
+  if (d.practiceRating) {
+    return {
+      ratingTarget: clampTarget(
+        input.userRating +
+          ratingOffsetForSuccess(target, d.practiceRating.eloScale.value),
+      ),
+      successTarget: target,
+      track: input.track,
+      evidenceGrade: targetGV.grade,
+      evidenceTier: targetGV.tier,
+      citationKey: targetGV.citationKey,
+      flag: targetGV.flag,
+    };
+  }
   const measured = input.recentSuccess ?? target;
   const offset = servoOffset(
     seed,
@@ -1203,11 +1222,8 @@ export function targetPuzzleRating(
     target,
     d.controllerSuccessToRating.value,
   );
-  const ratingTarget = Math.round(
-    clamp(input.userRating + offset, d.ratingFloor.value, d.ratingCeil.value),
-  );
   return {
-    ratingTarget,
+    ratingTarget: clampTarget(input.userRating + offset),
     successTarget: target,
     track: input.track,
     evidenceGrade: targetGV.grade,
@@ -1215,6 +1231,107 @@ export function targetPuzzleRating(
     citationKey: targetGV.citationKey,
     flag: targetGV.flag,
   };
+}
+
+/** One first attempt at a fresh puzzle, oldest first in every history below. */
+export interface PracticeAttempt {
+  puzzleRating: number;
+  themes: readonly string[];
+  correct: boolean;
+}
+
+/**
+ * Seam 5: the current practice level. Folds first attempts into the starting estimate with
+ * a logistic rating update, so difficulty follows results instead of staying at the
+ * onboarding estimate. Returns the level after each attempt, starting value first.
+ */
+export function practiceRatingHistory(
+  input: { startRating: number; attempts: readonly PracticeAttempt[] },
+  cfg: MethodologyConfig,
+): number[] {
+  const p = cfg.difficulty.practiceRating;
+  if (!p) return [input.startRating];
+  const { ratingFloor, ratingCeil } = cfg.difficulty;
+  const levels = [input.startRating];
+  let level = input.startRating;
+  input.attempts.forEach((attempt, index) => {
+    const k =
+      index < p.provisionalAttempts.value
+        ? p.provisionalK.value
+        : p.establishedK.value;
+    const expected = expectedScore(
+      level,
+      attempt.puzzleRating,
+      p.eloScale.value,
+    );
+    level = clamp(
+      level + k * ((attempt.correct ? 1 : 0) - expected),
+      ratingFloor.value,
+      ratingCeil.value,
+    );
+    levels.push(level);
+  });
+  return levels;
+}
+
+export function practiceRating(
+  input: { startRating: number; attempts: readonly PracticeAttempt[] },
+  cfg: MethodologyConfig,
+): number {
+  return Math.round(practiceRatingHistory(input, cfg).at(-1)!);
+}
+
+/**
+ * Seam 5: the tactical themes for one pattern block. The band's practice structure sets how
+ * many themes appear. Themes trained longest ago and missed most often come first. A theme
+ * that a measured weakness asked for always leads. Returns [] for releases without rotation.
+ */
+export function selectPracticeThemes(
+  input: {
+    band: Band;
+    structure: PracticeStructureKind;
+    attempts: readonly PracticeAttempt[];
+    requiredTheme?: string | null;
+  },
+  cfg: MethodologyConfig,
+): string[] {
+  const rotation = cfg.difficulty.themeRotation;
+  const pool = rotation?.poolByBand[input.band]?.value;
+  if (!rotation || !pool) return [];
+
+  const ranked = pool
+    .map((theme, order) => {
+      let trials = 0;
+      let misses = 0;
+      let attemptsSince = input.attempts.length;
+      input.attempts.forEach((attempt, index) => {
+        if (!attempt.themes.includes(theme)) return;
+        trials += 1;
+        if (!attempt.correct) misses += 1;
+        attemptsSince = input.attempts.length - 1 - index;
+      });
+      const staleness =
+        trials === 0 ? 1 : attemptsSince / input.attempts.length;
+      // Laplace smoothing keeps one lucky or unlucky puzzle from deciding the order.
+      const missRate = (misses + 1) / (trials + 2);
+      return {
+        theme,
+        order,
+        score:
+          rotation.stalenessWeight.value * staleness +
+          rotation.missWeight.value * missRate,
+      };
+    })
+    .sort((a, b) => b.score - a.score || a.order - b.order)
+    .map((entry) => entry.theme);
+
+  const ordered = input.requiredTheme
+    ? [
+        input.requiredTheme,
+        ...ranked.filter((theme) => theme !== input.requiredTheme),
+      ]
+    : ranked;
+  return ordered.slice(0, rotation.themesPerBlock[input.structure].value);
 }
 
 /** Seam 5 — the practice structure for a band (blocked → interleaved as load tolerance

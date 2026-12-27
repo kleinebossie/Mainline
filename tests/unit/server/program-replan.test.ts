@@ -48,7 +48,7 @@ describe("explicit Replan completed-work preservation", () => {
 
     const result = await saveProgram(db as never, {
       userId: "u1",
-      methodologyVersion: "research-1.4.0",
+      methodologyVersion: "research-1.5.0",
       generationInput: {},
       date: new Date("2026-07-16T00:00:00Z"),
       exposedAt: new Date("2026-07-16T08:30:00Z"),
@@ -82,7 +82,7 @@ describe("explicit Replan completed-work preservation", () => {
       userId: "u1",
       programId: "program-1",
       programItemId: "item-1",
-      methodologyVersion: "research-1.4.0",
+      methodologyVersion: "research-1.5.0",
       servedRecommendation: exposure.servedRecommendation,
       eligibleAlternatives: exposure.eligibleAlternatives,
       exposedAt: new Date("2026-07-16T08:30:00Z"),

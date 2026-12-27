@@ -1,0 +1,203 @@
+{
+  "version": "research-1.5.0",
+  "difficulty": {
+    "practiceRating": {
+      "eloScale": {
+        "value": 400,
+        "grade": "A",
+        "tier": 2,
+        "citationKey": "glickman2012",
+        "note": "Scale constant of the logistic Elo expectation. Lichess puzzle ratings use the same scale."
+      },
+      "provisionalAttempts": {
+        "value": 30,
+        "grade": "C",
+        "tier": 2,
+        "citationKey": "stub_open_question",
+        "flag": "best-guess",
+        "note": "First attempts after the seed move the level faster because a three-item calibration is imprecise."
+      },
+      "provisionalK": {
+        "value": 40,
+        "grade": "C",
+        "tier": 2,
+        "citationKey": "glickman2012",
+        "flag": "best-guess",
+        "note": "Product best guess for the step size while the level is provisional."
+      },
+      "establishedK": {
+        "value": 16,
+        "grade": "C",
+        "tier": 2,
+        "citationKey": "glickman2012",
+        "flag": "best-guess",
+        "note": "Product best guess for the step size once enough first attempts exist."
+      },
+      "historyAttempts": {
+        "value": 200,
+        "grade": "C",
+        "tier": 1,
+        "citationKey": "compute_realism",
+        "flag": "best-guess",
+        "note": "Bounded read window. Older attempts no longer move the level."
+      }
+    },
+    "themeRotation": {
+      "poolByBand": {
+        "u800": {
+          "value": [
+            "mateIn1",
+            "hangingPiece",
+            "fork",
+            "backRankMate",
+            "pin",
+            "mateIn2"
+          ],
+          "grade": "C",
+          "tier": 2,
+          "citationKey": "stub_open_question",
+          "flag": "best-guess",
+          "note": "Themes are Lichess tags with enough catalog coverage in the band. The ordering is a product best guess."
+        },
+        "b800_1200": {
+          "value": [
+            "fork",
+            "hangingPiece",
+            "mateIn2",
+            "pin",
+            "backRankMate",
+            "skewer",
+            "discoveredAttack",
+            "trappedPiece"
+          ],
+          "grade": "C",
+          "tier": 2,
+          "citationKey": "stub_open_question",
+          "flag": "best-guess",
+          "note": "Themes are Lichess tags with enough catalog coverage in the band. The ordering is a product best guess."
+        },
+        "b1200_1600": {
+          "value": [
+            "fork",
+            "pin",
+            "discoveredAttack",
+            "skewer",
+            "mateIn2",
+            "trappedPiece",
+            "deflection",
+            "attraction",
+            "hangingPiece",
+            "capturingDefender"
+          ],
+          "grade": "C",
+          "tier": 2,
+          "citationKey": "stub_open_question",
+          "flag": "best-guess",
+          "note": "Themes are Lichess tags with enough catalog coverage in the band. The ordering is a product best guess."
+        },
+        "b1600_2000": {
+          "value": [
+            "deflection",
+            "attraction",
+            "discoveredAttack",
+            "pin",
+            "capturingDefender",
+            "trappedPiece",
+            "sacrifice",
+            "kingsideAttack",
+            "intermezzo",
+            "advancedPawn",
+            "defensiveMove"
+          ],
+          "grade": "C",
+          "tier": 2,
+          "citationKey": "stub_open_question",
+          "flag": "best-guess",
+          "note": "Themes are Lichess tags with enough catalog coverage in the band. The ordering is a product best guess."
+        },
+        "b2000_2200": {
+          "value": [
+            "quietMove",
+            "defensiveMove",
+            "deflection",
+            "attraction",
+            "intermezzo",
+            "clearance",
+            "sacrifice",
+            "trappedPiece",
+            "interference",
+            "advancedPawn",
+            "xRayAttack"
+          ],
+          "grade": "C",
+          "tier": 2,
+          "citationKey": "stub_open_question",
+          "flag": "best-guess",
+          "note": "Themes are Lichess tags with enough catalog coverage in the band. The ordering is a product best guess."
+        },
+        "b2200plus": {
+          "value": [
+            "quietMove",
+            "defensiveMove",
+            "intermezzo",
+            "clearance",
+            "interference",
+            "deflection",
+            "attraction",
+            "sacrifice",
+            "zugzwang",
+            "xRayAttack",
+            "trappedPiece"
+          ],
+          "grade": "C",
+          "tier": 2,
+          "citationKey": "stub_open_question",
+          "flag": "best-guess",
+          "note": "Themes are Lichess tags with enough catalog coverage in the band. The ordering is a product best guess."
+        }
+      },
+      "themesPerBlock": {
+        "blocked": {
+          "value": 1,
+          "grade": "B",
+          "tier": 2,
+          "citationKey": "sweller1988",
+          "flag": "best-guess",
+          "note": "One theme at a time while each pattern is new."
+        },
+        "clustered": {
+          "value": 3,
+          "grade": "C",
+          "tier": 2,
+          "citationKey": "rohrer2010",
+          "flag": "best-guess",
+          "note": "A small set of themes, one after another. The set size is a best guess."
+        },
+        "interleaved": {
+          "value": 5,
+          "grade": "C",
+          "tier": 2,
+          "citationKey": "rohrer2010",
+          "flag": "best-guess",
+          "note": "Mixed themes with no announced order. The set size is a best guess."
+        }
+      },
+      "stalenessWeight": {
+        "value": 1,
+        "grade": "C",
+        "tier": 2,
+        "citationKey": "cepeda2006",
+        "flag": "best-guess",
+        "note": "Prefers themes that have not been trained recently."
+      },
+      "missWeight": {
+        "value": 1.5,
+        "grade": "C",
+        "tier": 2,
+        "citationKey": "weakness_diagnosis",
+        "flag": "best-guess",
+        "note": "Prefers themes with a higher smoothed first-attempt miss rate."
+      }
+    }
+  }
+}

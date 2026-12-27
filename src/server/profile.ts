@@ -5,7 +5,11 @@
 
 import type { PrismaClient } from "@prisma/client";
 
-import { type MethodologyConfig } from "@/methodology";
+import {
+  practiceRating,
+  type MethodologyConfig,
+  type PracticeAttempt,
+} from "@/methodology";
 import {
   calibrationRatingFromSnapshot,
   playingRatingFromSnapshot,
@@ -15,7 +19,10 @@ import {
   rawGameFeaturesSchema,
   type RawGameFeatures,
 } from "@/lib/raw-features";
-import { findRecentPuzzleAttempts } from "@/db/tracker";
+import {
+  findFreshPuzzleAttempts,
+  findRecentPuzzleAttempts,
+} from "@/db/tracker";
 
 type Db = Pick<
   PrismaClient,
@@ -24,19 +31,86 @@ type Db = Pick<
   | "user"
   | "analysisResult"
   | "activityEvent"
+  | "lichessPuzzle"
 >;
 
-/** Prefer behavioral calibration when choosing puzzle difficulty. */
+export interface PracticeLevel {
+  startRating: number;
+  /** First attempts at fresh puzzles since the starting estimate, oldest first. */
+  attempts: PracticeAttempt[];
+  rating: number;
+}
+
+/** The current puzzle level: the onboarding estimate moved by every fresh attempt since. */
+export async function resolvePracticeLevel(
+  db: Db,
+  userId: string,
+  cfg: MethodologyConfig,
+): Promise<PracticeLevel> {
+  const assessment = await db.assessment.findUnique({
+    where: { userId },
+    select: { tacticalRatingEstimate: true, completedAt: true },
+  });
+  const calibrated = assessment?.tacticalRatingEstimate ?? null;
+  const startRating =
+    calibrated ?? (await platformPuzzleRating(db, userId, cfg));
+  const attempts = await loadPracticeAttempts(
+    db,
+    userId,
+    cfg,
+    calibrated === null ? null : (assessment?.completedAt ?? null),
+  );
+  return {
+    startRating,
+    attempts,
+    rating: practiceRating({ startRating, attempts }, cfg),
+  };
+}
+
+/** The rating that sets puzzle difficulty. */
 export async function resolveTacticalRating(
   db: Db,
   userId: string,
   cfg: MethodologyConfig,
 ): Promise<number> {
-  const a = await db.assessment.findUnique({
-    where: { userId },
-    select: { tacticalRatingEstimate: true },
+  return (await resolvePracticeLevel(db, userId, cfg)).rating;
+}
+
+async function loadPracticeAttempts(
+  db: Db,
+  userId: string,
+  cfg: MethodologyConfig,
+  since: Date | null,
+): Promise<PracticeAttempt[]> {
+  const limit = cfg.difficulty.practiceRating?.historyAttempts.value;
+  if (!limit) return [];
+  const rows = await findFreshPuzzleAttempts(db, userId, { limit, since });
+  const attempts = rows.flatMap((row) => {
+    const payload = row.payload as { puzzleId?: unknown; correct?: unknown };
+    return typeof payload?.puzzleId === "string" &&
+      typeof payload.correct === "boolean"
+      ? [{ puzzleId: payload.puzzleId, correct: payload.correct }]
+      : [];
   });
-  if (a?.tacticalRatingEstimate != null) return a.tacticalRatingEstimate;
+  if (attempts.length === 0) return [];
+  const puzzles = await db.lichessPuzzle.findMany({
+    where: { puzzleId: { in: [...new Set(attempts.map((a) => a.puzzleId))] } },
+    select: { puzzleId: true, rating: true, themes: true },
+  });
+  const byId = new Map(puzzles.map((puzzle) => [puzzle.puzzleId, puzzle]));
+  return attempts.flatMap(({ puzzleId, correct }) => {
+    const puzzle = byId.get(puzzleId);
+    return puzzle
+      ? [{ puzzleRating: puzzle.rating, themes: puzzle.themes, correct }]
+      : [];
+  });
+}
+
+async function platformPuzzleRating(
+  db: Db,
+  userId: string,
+  cfg: MethodologyConfig,
+): Promise<number> {
   const snap = await db.chessProfileSnapshot.findFirst({
     where: { userId },
     orderBy: { capturedAt: "desc" },

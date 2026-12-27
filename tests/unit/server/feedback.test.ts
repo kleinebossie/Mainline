@@ -52,7 +52,7 @@ describe("P8 feedback service", () => {
         findUnique: vi.fn().mockResolvedValue({
           preferences: {
             ...EMPTY_TRAINING_PREFERENCES,
-            methodologyVersion: "research-1.4.0",
+            methodologyVersion: "research-1.5.0",
           },
           resetAt: new Date(AT),
         }),
@@ -87,7 +87,7 @@ describe("P8 feedback service", () => {
         requestId: "request-training-1",
         programId: "program-1",
         programItemId: "item-1",
-        methodologyVersion: "research-1.4.0",
+        methodologyVersion: "research-1.5.0",
         occurredAt: new Date(AT),
       }),
       select: { id: true },
@@ -169,7 +169,7 @@ describe("P8 feedback service", () => {
       data: expect.objectContaining({
         requestId: "request-product-1",
         routeContext: "/train/[itemId]",
-        methodologyVersion: "research-1.4.0",
+        methodologyVersion: "research-1.5.0",
         occurredAt: new Date(AT),
       }),
       select: { id: true },

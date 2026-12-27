@@ -7,6 +7,7 @@ import {
   generateAndSaveProgram,
   getGameSignals,
   getTodayProgram,
+  paramsOf,
   prepareProgram,
   toTodayItem,
 } from "@/server/program";
@@ -20,7 +21,7 @@ import {
   rationaleFor,
   redoFlowPolicy,
 } from "@/methodology";
-import { selectPuzzles } from "@/db/puzzles";
+import { selectBlockPuzzles } from "@/server/puzzle-block";
 import { findPracticeItemsByIds } from "@/db/practice";
 import { getTargetFocus } from "@/server/constraints";
 import { lookupTablebase } from "@/server/tablebase";
@@ -65,6 +66,18 @@ interface Solvable {
   themes: string[];
   objective?: "win" | "draw";
   label?: string;
+}
+
+/** Older attempts may repeat. By then the position is effectively new again. */
+const MAX_EXCLUDED_PUZZLES = 2000;
+
+function attemptedRef(payload: unknown): string[] {
+  const { puzzleId, practiceItemId } = (payload ?? {}) as {
+    puzzleId?: unknown;
+    practiceItemId?: unknown;
+  };
+  const ref = puzzleId ?? practiceItemId;
+  return typeof ref === "string" ? [ref] : [];
 }
 
 function toPuzzleSolvable(p: LichessPuzzle): Solvable {
@@ -115,15 +128,15 @@ export const programRouter = router({
       // Historic items must render under the version that generated them.
       const cfg = loadMethodology(item.program.methodologyVersion);
 
-      const params = (item.params ?? {}) as Record<string, unknown>;
-      const theme = (params.theme as string | null) ?? null;
-      const targetRating = (params.targetRating as number | null) ?? 1500;
-      const count = (params.count as number | null) ?? 5;
+      const params = paramsOf(item.params);
+      const theme = params.theme ?? null;
+      const targetRating = params.targetRating ?? 1500;
+      const count = params.count ?? 5;
 
       let solvables: Solvable[] = [];
 
       if (item.activityType === "blunder_drill") {
-        const refs = (params.dueItemRefs as string[] | null) ?? [];
+        const refs = params.dueItemRefs ?? [];
         const items = await findPracticeItemsByIds(
           ctx.prisma,
           userId,
@@ -147,7 +160,7 @@ export const programRouter = router({
             .flat()
             .map((pos) => [pos.id, pos]),
         );
-        const refs = (params.dueItemRefs as string[] | null) ?? [];
+        const refs = params.dueItemRefs ?? [];
         const items = await findPracticeItemsByIds(
           ctx.prisma,
           userId,
@@ -172,7 +185,7 @@ export const programRouter = router({
             };
           });
       } else if (item.activityType === "spaced_review") {
-        const dueIds = (params.dueItemRefs as string[] | null) ?? [];
+        const dueIds = params.dueItemRefs ?? [];
         if (dueIds.length > 0) {
           const puzzles = await ctx.prisma.lichessPuzzle.findMany({
             where: { puzzleId: { in: dueIds } },
@@ -193,27 +206,47 @@ export const programRouter = router({
           "This activity does not open in the board trainer. Return to Today to start it.",
         );
       } else {
-        const pastEvents = await ctx.prisma.activityEvent.findMany({
-          where: { userId, type: "puzzle_attempt" },
+        // Attempts from this block stay eligible here, so a reload rebuilds the same block.
+        const earlier = await ctx.prisma.activityEvent.findMany({
+          where: {
+            userId,
+            type: "puzzle_attempt",
+            OR: [
+              { programItemId: null },
+              { programItemId: { not: item.id } },
+            ],
+          },
           select: { payload: true },
+          orderBy: { occurredAt: "desc" },
+          take: MAX_EXCLUDED_PUZZLES,
         });
-        const excludePuzzleIds = pastEvents
-          .map(
-            (e) =>
-              (e.payload as Record<string, unknown>)?.puzzleId as
-                | string
-                | undefined,
-          )
-          .filter((id): id is string => !!id);
-
-        const puzzles = await selectPuzzles(ctx.prisma, {
-          theme: theme || "mix",
-          ratingTarget: targetRating,
+        const puzzles = await selectBlockPuzzles(ctx.prisma, {
+          theme,
+          themes: params.themes,
+          structure: params.structure,
+          targetRating,
           count,
-          excludePuzzleIds,
+          excludePuzzleIds: earlier.flatMap((event) =>
+            attemptedRef(event.payload),
+          ),
         });
         solvables = puzzles.map(toPuzzleSolvable);
       }
+
+      const attempted = new Set(
+        (
+          await ctx.prisma.activityEvent.findMany({
+            where: {
+              userId,
+              programItemId: item.id,
+              type: { in: ["puzzle_attempt", "drill_done"] },
+            },
+            select: { payload: true },
+          })
+        ).flatMap((event) => attemptedRef(event.payload)),
+      );
+      const total = solvables.length;
+      solvables = solvables.filter((solvable) => !attempted.has(solvable.id));
 
       const dimLabels = new Map(cfg.dimensions.map((d) => [d.id, d.label]));
       const ledger = new Map(cfg.evidenceLedger.map((l) => [l.key, l.source]));
@@ -285,6 +318,8 @@ export const programRouter = router({
       return {
         item: todayItem,
         solvables,
+        /** Positions of this block that already have a saved result. */
+        attemptedCount: total - solvables.length,
         affordances,
         restrictionRationale,
         redoFlow,

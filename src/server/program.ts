@@ -65,11 +65,24 @@ function comparableParams(raw: unknown): string {
     estMinutes: _estMinutes,
     dueItemRefs: _dueItemRefs,
     count: _count,
+    // Difficulty and themes follow results, so they change once a block is completed.
+    theme: _theme,
+    themes: _themes,
+    targetRating: _targetRating,
+    successTarget: _successTarget,
+    structure: _structure,
+    workedExample: _workedExample,
     ...rest
   } = raw as Record<string, unknown>;
   void _estMinutes;
   void _dueItemRefs;
   void _count;
+  void _theme;
+  void _themes;
+  void _targetRating;
+  void _successTarget;
+  void _structure;
+  void _workedExample;
   const normalize = (value: unknown): unknown => {
     if (Array.isArray(value)) return value.map(normalize);
     if (value && typeof value === "object") {
@@ -208,6 +221,7 @@ export async function prepareProgram(
     dueItems,
     constraints,
     recentSuccessByTrack,
+    practiceAttempts,
     hasUnreviewedGames,
   } = generateInput;
   const weeklyFocus = await ensureWeeklyFocus(db, userId, snapshot, cfg);
@@ -221,6 +235,7 @@ export async function prepareProgram(
     dueItems,
     constraints,
     recentSuccessByTrack,
+    practiceAttempts,
     hasUnreviewedGames,
     clock,
     config: cfg,
@@ -413,7 +428,7 @@ export interface TodayProgram {
   items: TodayItem[];
 }
 
-function paramsOf(raw: unknown): ProgramItemParams & { estMinutes?: number } {
+export function paramsOf(raw: unknown): ProgramItemParams & { estMinutes?: number } {
   if (raw && typeof raw === "object") {
     return raw as ProgramItemParams & { estMinutes?: number };
   }

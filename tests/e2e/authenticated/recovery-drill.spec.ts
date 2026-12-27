@@ -29,7 +29,7 @@ import {
 const PREFIX = "wave1-recovery";
 const NOW = Date.parse("2026-07-18T12:00:00.000Z");
 const MISSED_AT = Date.parse("2026-07-17T00:00:00.000Z");
-const METHODOLOGY_VERSION = "research-1.4.0";
+const METHODOLOGY_VERSION = "research-1.5.0";
 const USER_IDS = {
   active: `${PREFIX}-active-user`,
   queued: `${PREFIX}-queued-user`,
