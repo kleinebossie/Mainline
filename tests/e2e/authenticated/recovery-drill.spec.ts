@@ -159,6 +159,7 @@ test("pruning cannot strand an incomplete account purge", async () => {
       key: `account_purge:${PRUNED_PURGE_TOKEN}`,
       status: "error",
       attempt: 3,
+      createdAt: new Date(NOW - 32 * 86_400_000),
       startedAt: new Date(NOW - 32 * 86_400_000),
       finishedAt: new Date(NOW - 31 * 86_400_000),
       error: "Job failed. Retry is safe.",
@@ -480,7 +481,7 @@ test("an admin can inspect and retry a stale job without sensitive fields", asyn
   const operations = page.locator("section").filter({
     has: page.getByRole("heading", { name: "Operations" }),
   });
-  const jobCard = operations.locator("article").filter({
+  const jobCard = operations.getByRole("listitem").filter({
     hasText: "daily_adaptation",
   });
   await expect(jobCard).toContainText("running · attempt 2");

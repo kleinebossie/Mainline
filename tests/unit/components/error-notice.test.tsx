@@ -39,7 +39,7 @@ describe("ErrorNotice", () => {
       />,
     );
 
-    expect(html).toContain("The page changed");
+    expect(html).toContain("Page out of date");
     expect(html).toContain("Your weekly focus changed");
   });
 

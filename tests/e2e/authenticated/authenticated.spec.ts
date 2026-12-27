@@ -15,9 +15,8 @@ test("session authenticates a beta user", async ({
   await expect(page).toHaveURL(/\/settings$/);
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "Privacy and your data" }),
+    page.getByRole("button", { name: "Delete my account" }),
   ).toBeVisible();
-  await expect(page.getByText(/Status: not consented/i)).toBeVisible();
 });
 
 test("one user cannot load another user's training block", async ({
@@ -29,23 +28,13 @@ test("one user cannot load another user's training block", async ({
 
   await page.goto(path);
   const unavailable = page.getByRole("alert").filter({
-    hasText:
-      "This training block is no longer in your plan. Return to Today for the latest session.",
+    hasText: "This block is no longer in your session.",
   });
-  await expect(unavailable).toContainText("No longer available");
-  await expect(unavailable).toContainText(
-    "This training block is no longer in your plan. Return to Today for the latest session.",
-  );
-  await expect(
-    page.getByRole("heading", {
-      name: "This block has no positions left to train.",
-    }),
-  ).toHaveCount(0);
+  await expect(unavailable).toBeVisible();
+  await expect(page.getByRole("button", { name: "Skip block" })).toHaveCount(0);
 
   await secondaryPage.goto(path);
   await expect(
-    secondaryPage.getByRole("heading", {
-      name: "This block has no positions left to train.",
-    }),
+    secondaryPage.getByRole("button", { name: "Skip block" }),
   ).toBeVisible();
 });

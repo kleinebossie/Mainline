@@ -41,14 +41,14 @@ describe("error presentation", () => {
 
   it("explains stale, missing, throttled, and offline failures", () => {
     expect(presentError({ data: { code: "CONFLICT" } }, fallback).heading).toBe(
-      "The page changed",
+      "Page out of date",
     );
     expect(
       presentError({ data: { code: "NOT_FOUND" } }, fallback).heading,
     ).toBe("No longer available");
     expect(
       presentError({ data: { code: "TOO_MANY_REQUESTS" } }, fallback).heading,
-    ).toBe("Try again shortly");
+    ).toBe("Too many requests");
     expect(presentError({ message: "Failed to fetch" }, fallback).heading).toBe(
       "Connection lost",
     );

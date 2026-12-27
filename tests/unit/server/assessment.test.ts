@@ -51,7 +51,7 @@ describe("calibration response persistence", () => {
     ).rejects.toMatchObject({
       code: "CONFLICT",
       message:
-        "That calibration puzzle changed. Reload the calibration before submitting it.",
+        "That level check puzzle changed. Reload the level check and try again.",
     });
     expect(upsert).not.toHaveBeenCalled();
   });

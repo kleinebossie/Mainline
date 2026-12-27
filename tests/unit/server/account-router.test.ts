@@ -69,7 +69,7 @@ describe("account router privacy orchestration", () => {
     ).rejects.toMatchObject({
       code: "CONFLICT",
       message:
-        "The data-use notice changed. Review the current notice and try again.",
+        "The research notice changed. Read the updated notice and try again.",
     });
   });
 
