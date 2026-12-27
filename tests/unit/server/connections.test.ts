@@ -2,10 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const db = vi.hoisted(() => ({
   upsert: vi.fn(),
+  findUnique: vi.fn(),
 }));
 
 vi.mock("@/db/client", () => ({
-  prisma: { platformConnection: { upsert: db.upsert } },
+  prisma: { platformConnection: { upsert: db.upsert, findUnique: db.findUnique } },
 }));
 
 import {
@@ -16,6 +17,7 @@ import {
 describe("platform connection persistence", () => {
   beforeEach(() => {
     db.upsert.mockReset();
+    db.findUnique.mockReset().mockResolvedValue(null);
     db.upsert.mockResolvedValue({ id: "connection-1" });
   });
 
@@ -68,6 +70,26 @@ describe("platform connection persistence", () => {
       refreshToken: null,
       scopes: null,
     });
+  });
+});
+
+describe("changing the linked username", () => {
+  it.each([
+    ["hikaru", false],
+    ["magnuscarlsen", true],
+  ])("from hikaru to %s restarts the import: %s", async (next, restarts) => {
+    db.upsert.mockReset().mockResolvedValue({ id: "connection-1" });
+    db.findUnique.mockReset().mockResolvedValue({ externalUsername: "Hikaru" });
+
+    await upsertPlatformConnection({
+      userId: "user-1",
+      platform: "chesscom",
+      externalUsername: next,
+    });
+
+    const { update } = db.upsert.mock.calls[0]?.[0];
+    expect("lastSyncedAt" in update).toBe(restarts);
+    if (restarts) expect(update.lastSyncedAt).toBeNull();
   });
 });
 

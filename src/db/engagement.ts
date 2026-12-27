@@ -36,27 +36,6 @@ export async function appendRewardEvents(
   });
 }
 
-/** The most recent reward events for the user (newest first), for the dashboard. */
-export async function findRecentRewardEvents(
-  db: Pick<PrismaClient, "rewardEvent">,
-  userId: string,
-  limit: number,
-) {
-  return db.rewardEvent.findMany({
-    where: { userId },
-    orderBy: { occurredAt: "desc" },
-    take: limit,
-    select: {
-      id: true,
-      type: true,
-      copyKey: true,
-      payload: true,
-      occurredAt: true,
-      seen: true,
-    },
-  });
-}
-
 /** Latest unseen event of one configured type, independent of the recent-event display cap. */
 export async function findLatestUnseenRewardEvent(
   db: Pick<PrismaClient, "rewardEvent">,
@@ -148,47 +127,4 @@ export async function countCompletedActivities(
     }),
   ]);
   return completedProgramItems + standaloneCompletions;
-}
-
-// --- NotificationPref (one per user) ------------------------------------------
-
-export async function getNotificationPref(
-  db: Pick<PrismaClient, "notificationPref">,
-  userId: string,
-) {
-  return db.notificationPref.findUnique({
-    where: { userId },
-    select: {
-      channel: true,
-      cadenceCap: true,
-      enabled: true,
-      quietHours: true,
-    },
-  });
-}
-
-export interface NotificationPrefUpsert {
-  userId: string;
-  channel: string;
-  cadenceCap: number;
-  enabled: boolean;
-  quietHours: string | null;
-}
-
-export async function upsertNotificationPref(
-  db: Pick<PrismaClient, "notificationPref">,
-  input: NotificationPrefUpsert,
-) {
-  const { userId, ...rest } = input;
-  return db.notificationPref.upsert({
-    where: { userId },
-    create: { userId, ...rest },
-    update: rest,
-    select: {
-      channel: true,
-      cadenceCap: true,
-      enabled: true,
-      quietHours: true,
-    },
-  });
 }

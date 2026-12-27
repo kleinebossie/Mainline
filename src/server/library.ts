@@ -7,6 +7,7 @@ import {
   bandForRating,
   loadMethodology,
   modalityRecommendation,
+  nextAssignedBookChapter,
   rationaleFor,
   recommendBooks,
   woodpeckerSchedule,
@@ -50,6 +51,8 @@ export interface ResourceProgressView {
 
 export interface BookView extends BookRecommendation {
   citationSource: string | null;
+  /** The chapter after the last one logged, when the catalog knows the chapters. */
+  nextChapter: { chapter: number; title: string; estMinutes: number } | null;
 }
 
 export interface LibraryView {
@@ -187,7 +190,14 @@ export function buildLibrary(
   const books: BookView[] = recommendBooks(
     { band: input.band, ownedRefs: input.ownedRefs },
     cfg,
-  ).map((b) => ({ ...b, citationSource: ledger.get(b.citationKey) ?? null }));
+  ).map((b) => ({
+    ...b,
+    citationSource: ledger.get(b.citationKey) ?? null,
+    nextChapter: nextAssignedBookChapter(
+      b,
+      input.progress.find((p) => p.resourceRefId === b.id)?.position,
+    ),
+  }));
 
   const wood = woodpeckerSchedule(cfg);
   const modality: ModalityRecommendation = modalityRecommendation(

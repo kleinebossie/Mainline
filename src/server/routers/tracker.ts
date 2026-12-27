@@ -4,12 +4,8 @@
 // this router only orchestrates (L1).
 
 import { completeProgramItem, logOutcome, undoSkip } from "@/server/tracker";
-import {
-  countDueScheduleStates,
-  findDueScheduleStates,
-  findSkillStates,
-} from "@/db/tracker";
-import { protectedProcedure, publicProcedure, router } from "@/server/trpc";
+import { countDueScheduleStates } from "@/db/tracker";
+import { publicProcedure, router } from "@/server/trpc";
 import {
   completeProgramItemInputSchema,
   logOutcomeInputSchema,
@@ -54,20 +50,4 @@ export const trackerRouter = router({
     if (!userId) return 0;
     return countDueScheduleStates(ctx.prisma, userId, new Date());
   }),
-
-  skillStates: protectedProcedure.query(({ ctx }) =>
-    findSkillStates(ctx.prisma, ctx.userId),
-  ),
-
-  dueScheduleStates: protectedProcedure.query(({ ctx }) =>
-    findDueScheduleStates(ctx.prisma, ctx.userId, new Date()),
-  ),
-
-  adaptationLogs: protectedProcedure.query(({ ctx }) =>
-    ctx.prisma.adaptationLog.findMany({
-      where: { userId: ctx.userId },
-      orderBy: { runAt: "desc" },
-      take: 10,
-    }),
-  ),
 });

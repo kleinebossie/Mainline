@@ -205,7 +205,8 @@ describe("importConnection clock", () => {
       clock,
     );
 
-    expect(seenSince).toEqual([undefined, START]);
+    // Two weeks of overlap: platforms can publish a game well after it ended.
+    expect(seenSince).toEqual([undefined, START - 14 * 24 * 60 * 60 * 1000]);
     expect(createGames).toHaveBeenLastCalledWith(
       expect.objectContaining({
         data: [expect.objectContaining({ externalGameId: "mid-import-game" })],

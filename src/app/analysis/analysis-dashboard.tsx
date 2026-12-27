@@ -1,656 +1,267 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { trpc } from "@/lib/trpc/react";
-import { PageShell } from "@/components/app-shell";
-import { Card, CardContent } from "@/components/ui/card";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { StatusMessage } from "@/components/ui/status-message";
-import { ErrorNotice } from "@/components/ui/error-notice";
-import { MethodologyRationaleCard } from "@/components/methodology-rationale-card";
-import { cn } from "@/lib/utils";
-import {
-  resultLabel,
-  colorWord,
-  platformLabel,
-  formatGameDate,
-} from "@/lib/format-game";
-import { errorMessage } from "@/lib/error-presentation";
+import { ChevronRight, FileUp, RefreshCw } from "lucide-react";
+
 import { ManualGameImport } from "@/app/analysis/manual-game-import";
-import { DEFAULT_ANALYSIS_DEPTH } from "@/analysis/worker-config";
-import {
-  getGuestSession,
-  type GuestConnection,
-} from "@/lib/guest-session";
+import { useGames, type ListedGame } from "@/app/analysis/use-games";
+import { useGameScan } from "@/app/analysis/use-game-scan";
+import { ConnectAccounts } from "@/app/connections/connect-accounts";
+import type { useConnections } from "@/app/connections/use-connections";
+import { Button } from "@/components/ui/button";
+import { ErrorNotice } from "@/components/ui/error-notice";
+import { StatusMessage } from "@/components/ui/status-message";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { formatGameDate, platformLabel, resultLabel } from "@/lib/format-game";
+import { trpc } from "@/lib/trpc/react";
+import { cn } from "@/lib/utils";
 
-function resultChipClass(result: string | null | undefined): string {
-  if (result === "win") return "bg-grade-a/10 text-grade-a";
-  if (result === "loss") return "bg-grade-d/10 text-grade-d";
-  return "bg-grade-c/10 text-grade-c";
-}
+/** Enough games for the planner to see a pattern, few enough to finish in one sitting. */
+const SCAN_BATCH = 10;
 
-type BatchStatus = "idle" | "running" | "error" | "partial";
-
-// The client-side Stockfish adapter type (imported lazily at call time, typed here).
-type AnalysisEngine = import("@/analysis").StockfishAnalysisEngine;
-
-interface AnalysisGameItem {
-  id: string;
-  platform: string;
-  playedAt: string | null;
-  color: string | null;
-  result: string | null;
-  timeControl: string | null;
-  opening: string | null;
-  opponent: string | null;
-  event: string | null;
-  opponentRating: number | null;
-  you: string | null;
-  userRating?: number | null;
-  analyzed: boolean;
-  pgn: string;
-  rawFeatures?: unknown;
-}
+const FILTERS = [
+  { value: "all", label: "All" },
+  { value: "win", label: "Wins" },
+  { value: "loss", label: "Losses" },
+] as const;
+type Filter = (typeof FILTERS)[number]["value"];
 
 export function AnalysisDashboard() {
-  const utils = trpc.useUtils();
-  const me = trpc.account.me.useQuery(undefined, {
-    staleTime: 60_000,
-    retry: false,
-  });
-  const [guestConnections, setGuestConnections] = useState<GuestConnection[]>(
-    [],
-  );
-  const [guestGames, setGuestGames] = useState<AnalysisGameItem[]>([]);
-  const [isGuestSyncing, setIsGuestSyncing] = useState(false);
+  const { games, connections, loadError, reload, sync, syncing, syncError } =
+    useGames();
+  const hasAccount = connections.accounts && connections.accounts.length > 0;
+  const [filter, setFilter] = useState<Filter>("all");
+  const [importing, setImporting] = useState(false);
 
-  const isGuest = me.data ? !me.data.authenticated : true;
-
-  const suggestionsQuery = trpc.analysis.suggestions.useQuery();
-  const libraryQuery = trpc.analysis.library.useQuery();
-
-  const setPrimary = trpc.analysis.setPrimaryPlatform.useMutation({
-    onSuccess: () => void utils.analysis.library.invalidate(),
-  });
-  const sync = trpc.import.sync.useMutation({
-    onSuccess: () => {
-      void utils.analysis.library.invalidate();
-      void utils.analysis.suggestions.invalidate();
-    },
-  });
-  const saveAnalysis = trpc.analysis.save.useMutation();
-  const fetchGuestGames = trpc.analysis.fetchGuestGames.useMutation();
-
-  const [platformOverride, setPlatformOverride] = useState<string | null>(null);
-  const [batchStatus, setBatchStatus] = useState<BatchStatus>("idle");
-  const [batchProgress, setBatchProgress] = useState<{
-    done: number;
-    total: number;
-  } | null>(null);
-  const [batchError, setBatchError] = useState<string | null>(null);
-  // The id of the single game whose engine analysis is running (per-row "Engine analysis").
-  const [analyzingGameId, setAnalyzingGameId] = useState<string | null>(null);
-
-  const syncGuestAccounts = useCallback(
-    async (conns: GuestConnection[]) => {
-      if (conns.length === 0) return;
-      setIsGuestSyncing(true);
-      try {
-        const allFetched: AnalysisGameItem[] = [];
-        for (const conn of conns) {
-          const fetched = await fetchGuestGames.mutateAsync({
-            platform: conn.platform,
-            username: conn.externalUsername,
-          });
-          allFetched.push(...fetched);
-        }
-        setGuestGames((prev) => {
-          const map = new Map<string, AnalysisGameItem>();
-          for (const g of allFetched) map.set(g.id, g);
-          for (const g of prev) {
-            if (map.has(g.id)) {
-              map.set(g.id, {
-                ...map.get(g.id)!,
-                analyzed: g.analyzed,
-                rawFeatures: g.rawFeatures,
-              });
-            } else {
-              map.set(g.id, g);
-            }
-          }
-          const merged = Array.from(map.values());
-          try {
-            localStorage.setItem(
-              "mainline_guest_games",
-              JSON.stringify(merged),
-            );
-          } catch {}
-          return merged;
-        });
-      } catch {
-        // Ignored
-      } finally {
-        setIsGuestSyncing(false);
-      }
-    },
-    [fetchGuestGames],
-  );
-
-  const syncGuestAccountsRef = useRef(syncGuestAccounts);
-  syncGuestAccountsRef.current = syncGuestAccounts;
-
-  useEffect(() => {
-    const session = getGuestSession();
-    const conns = session.connections ?? [];
-    setGuestConnections(conns);
-    let initialGuestGames: AnalysisGameItem[] = [];
-    try {
-      const cached = localStorage.getItem("mainline_guest_games");
-      if (cached) {
-        initialGuestGames = JSON.parse(cached);
-        setGuestGames(initialGuestGames);
-      }
-    } catch {}
-
-    if (conns.length > 0 && initialGuestGames.length === 0) {
-      void syncGuestAccountsRef.current(conns);
-    }
-  }, []);
-
-  const handleSync = async () => {
-    if (guestConnections.length > 0) {
-      await syncGuestAccounts(guestConnections);
-    } else if (!isGuest) {
-      sync.mutate();
-    }
-  };
-
-  const ratio = suggestionsQuery.data?.ratio;
-  const successBiasRationale = suggestionsQuery.data?.successBiasRationale;
-
-  const library = libraryQuery.data;
-  const platforms = Array.from(
-    new Set([
-      ...(library?.platforms ?? []),
-      ...guestConnections.map((c) => c.platform),
-      ...(guestGames.some((g) => g.platform === "manual") ? ["manual"] : []),
-    ]),
-  );
-  const selectedPlatform =
-    platformOverride ??
-    library?.effectivePlatform ??
-    guestConnections[0]?.platform ??
-    platforms[0] ??
-    null;
-
-  const allGames = [...(library?.games ?? []), ...guestGames];
-  const games = allGames.filter(
-    (g) => !selectedPlatform || g.platform === selectedPlatform,
-  );
-
-  const choosePlatform = (p: string) => {
-    setPlatformOverride(p);
-    if (!isGuest && (p === "lichess" || p === "chesscom")) {
-      setPrimary.mutate({ platform: p });
-    }
-  };
-
-  // Analyse one game with an already-initialised engine and persist its raw features.
-  // Shared by the batch runner and the per-game "Engine analysis" button.
-  async function analyzeAndSave(
-    engine: AnalysisEngine,
-    game: { id: string; pgn: string; color: string | null },
-  ) {
-    const features = await engine.analyzeGame(
-      game.pgn,
-      { depth: DEFAULT_ANALYSIS_DEPTH },
-      { userColor: game.color === "b" ? "b" : "w" },
+  if (loadError) {
+    return (
+      <ErrorNotice
+        error={loadError}
+        heading="Your games did not load"
+        message="Mainline could not load your games. Try again."
+        onRetry={reload}
+      />
     );
-    if (!isGuest) {
-      await saveAnalysis.mutateAsync({
-        gameId: game.id,
-        engineVersion: engine.engineVersion,
-        depth: DEFAULT_ANALYSIS_DEPTH,
-        rawFeatures: features,
-      });
-    } else {
-      setGuestGames((prev) => {
-        const updated = prev.map((g) =>
-          g.id === game.id
-            ? { ...g, analyzed: true, rawFeatures: features }
-            : g,
-        );
-        try {
-          localStorage.setItem("mainline_guest_games", JSON.stringify(updated));
-        } catch {}
-        return updated;
-      });
-    }
   }
 
-  // Per-game engine analysis: turn Stockfish on for ONE game (the row's "Engine analysis"
-  // button). Once its raw features are saved, the row flips to the "Analyze" review entry.
-  async function runSingleAnalysis(gameId: string) {
-    setAnalyzingGameId(gameId);
-    setBatchError(null);
-    try {
-      const targetGame = games.find((g) => g.id === gameId);
-      if (!targetGame?.pgn) {
-        throw new Error("Game PGN is not available.");
-      }
-      const { StockfishAnalysisEngine } = await import("@/analysis");
-      const engine = new StockfishAnalysisEngine();
-      await engine.init();
-      try {
-        await analyzeAndSave(engine, targetGame);
-      } finally {
-        engine.dispose();
-      }
-      if (!isGuest) {
-        await Promise.all([
-          utils.analysis.library.invalidate(),
-          utils.analysis.summary.invalidate(),
-        ]);
-      }
-    } catch (e) {
-      setBatchError(
-        errorMessage(
-          e,
-          "This game could not be scanned. No result was saved. Try it again.",
-        ),
-      );
-    } finally {
-      setAnalyzingGameId(null);
-    }
+  const importSheet = (
+    <ManualGameImport
+      open={importing}
+      onOpenChange={setImporting}
+      onImported={reload}
+    />
+  );
+
+  if (games === null || hasAccount === null || (syncing && !games.length)) {
+    return (
+      <StatusMessage tone="loading">
+        {syncing ? "Getting your recent games…" : "Loading your games…"}
+      </StatusMessage>
+    );
   }
 
-  // Runs Stockfish (browser WASM) over a bounded recent window scoped to the selected
-  // platform. The caller passes either the visible game count or the explicit recent count.
-  async function runBatchAnalysis(limit: number) {
-    setBatchStatus("running");
-    setBatchError(null);
-    try {
-      const targetGames = games.filter((g) => !g.analyzed).slice(0, limit);
-      if (targetGames.length === 0) {
-        setBatchStatus("idle");
-        return;
-      }
-      setBatchProgress({ done: 0, total: targetGames.length });
+  const syncNotice = syncError != null && (
+    <ErrorNotice
+      error={Array.isArray(syncError) ? undefined : syncError}
+      heading="No new games"
+      message="The chess site did not send your games. The games below are unchanged."
+      onRetry={sync}
+      retrying={syncing}
+    />
+  );
 
-      const { StockfishAnalysisEngine } = await import("@/analysis");
-      const engine = new StockfishAnalysisEngine();
-      await engine.init();
-      let failures = 0;
-      try {
-        let done = 0;
-        for (const game of targetGames) {
-          try {
-            await analyzeAndSave(engine, game);
-          } catch {
-            failures += 1;
-            continue;
-          }
-          done += 1;
-          setBatchProgress({ done, total: targetGames.length });
-        }
-      } finally {
-        engine.dispose();
-      }
-
-      if (!isGuest) {
-        await Promise.all([
-          utils.analysis.library.invalidate(),
-          utils.analysis.summary.invalidate(),
-        ]);
-      }
-      if (failures > 0) {
-        setBatchError(
-          `${failures} game${failures === 1 ? "" : "s"} could not be scanned. Completed scans were saved. Try the remaining games again individually.`,
-        );
-        setBatchStatus("partial");
-      } else {
-        setBatchStatus("idle");
-      }
-    } catch (e) {
-      setBatchError(
-        errorMessage(
-          e,
-          "The scan stopped before it finished. Completed games are saved. Try the scan again.",
-        ),
-      );
-      setBatchStatus("error");
-    }
+  if (games.length === 0) {
+    return (
+      <>
+        {syncNotice}
+        <NoGames
+          hasAccount={hasAccount}
+          connections={connections}
+          syncing={syncing}
+          onSync={sync}
+          onImport={() => setImporting(true)}
+        />
+        {importSheet}
+      </>
+    );
   }
 
+  const shown = games.filter(
+    (game) => filter === "all" || game.result === filter,
+  );
   return (
-    <PageShell
-      eyebrow="Structured game review"
-      title="Review your games"
-      lede="Pick one of your games, think through its critical moments before seeing engine feedback, then schedule the mistakes for review."
-      width="default"
-    >
-      <div className="flex flex-col gap-8">
-        {!isGuest && suggestionsQuery.error && (
-          <ErrorNotice
-            error={suggestionsQuery.error}
-            heading="Review guidance unavailable"
-            message="Your games can still be reviewed, but Mainline could not load the explanation for this recommendation."
-            onRetry={() => void suggestionsQuery.refetch()}
-            retrying={suggestionsQuery.isFetching}
-            retryLabel="Reload guidance"
-          />
-        )}
-        <ManualGameImport onImported={() => setPlatformOverride("manual")} />
-        {/* Pick a game: the library, filtered by primary platform. */}
-        <section className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div className="flex flex-col gap-0.5">
-              <h2 className="eyebrow">Your games · pick one to review</h2>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {platforms.length > 0 && (
-                <div
-                  role="group"
-                  aria-label="Primary platform"
-                  className="flex items-center gap-0.5 rounded-md border border-line bg-card p-0.5"
-                >
-                  {platforms.map((p) => (
-                    <button
-                      key={p}
-                      type="button"
-                      aria-pressed={selectedPlatform === p}
-                      onClick={() => choosePlatform(p)}
-                      className={cn(
-                        "min-h-8 rounded px-2.5 py-1 font-mono text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-paper",
-                        selectedPlatform === p
-                          ? "bg-evergreen text-paper"
-                          : "text-graphite hover:text-ink",
-                      )}
-                    >
-                      {platformLabel(p)}
-                    </button>
-                  ))}
-                </div>
-              )}
-              {selectedPlatform !== "manual" && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={sync.isPending || isGuestSyncing}
-                  onClick={() => void handleSync()}
-                >
-                  {sync.isPending || isGuestSyncing ? "Syncing…" : "Sync now"}
-                </Button>
-              )}
-            </div>
-          </div>
-
-          {library?.primaryPlatform == null &&
-            platforms.filter((platform) => platform !== "manual").length >
-              1 && (
-              <p className="text-graphite font-serif text-xs italic">
-                Pick Lichess or Chess.com to set a primary rating platform.
-                Manual PGN remains a library filter only.
-              </p>
-            )}
-
-          {!isGuest && sync.error && (
-            <ErrorNotice
-              error={sync.error}
-              heading="Games not synced"
-              message="No new games were imported. Your existing library is unchanged."
-              onRetry={() => sync.mutate()}
-              retrying={sync.isPending}
-              retryLabel="Try sync again"
-            />
-          )}
-
-          {!isGuest && setPrimary.error && (
-            <ErrorNotice
-              error={setPrimary.error}
-              heading="Platform not saved"
-              message="The game list changed for this visit, but your default platform is unchanged. Choose it again to retry."
-            />
-          )}
-
-          {selectedPlatform && games.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={batchStatus === "running" || analyzingGameId !== null}
-                onClick={() => void runBatchAnalysis(games.length)}
-              >
-                Scan all games
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={batchStatus === "running" || analyzingGameId !== null}
-                onClick={() => void runBatchAnalysis(20)}
-              >
-                Scan recent 20
-              </Button>
-              {batchStatus === "running" && (
-                <span className="text-graphite font-mono text-xs">
-                  {batchProgress
-                    ? `Scanning ${batchProgress.done}/${batchProgress.total}…`
-                    : "Starting scan…"}
-                </span>
-              )}
-              {(batchStatus === "error" || batchStatus === "partial") &&
-                batchError && (
-                  <ErrorNotice
-                    className="basis-full"
-                    heading={
-                      batchStatus === "partial"
-                        ? "Some games were not scanned"
-                        : "Game scan stopped"
-                    }
-                    message={batchError}
-                    onRetry={() => void runBatchAnalysis(games.length)}
-                    retryLabel="Scan remaining games"
-                  />
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Tabs
+          value={filter}
+          onValueChange={(value) => setFilter(value as Filter)}
+        >
+          <TabsList aria-label="Show">
+            {FILTERS.map(({ value, label }) => (
+              <TabsTrigger key={value} value={value}>
+                {label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+        <div className="flex gap-1">
+          {hasAccount && (
+            <Button variant="quiet" size="sm" onClick={sync} disabled={syncing}>
+              <RefreshCw
+                aria-hidden
+                className={cn(
+                  "h-4 w-4",
+                  syncing && "animate-spin motion-reduce:animate-none",
                 )}
-            </div>
+              />
+              {syncing ? "Checking…" : "New games"}
+            </Button>
           )}
-
-          {platforms.length === 0 && games.length === 0 ? (
-            <Card className="border-line bg-card shadow-sheet">
-              <CardContent className="flex flex-col gap-5 py-6">
-                <div className="flex flex-col gap-2">
-                  <p className="eyebrow text-evergreen">
-                    Automatic game imports
-                  </p>
-                  <h3 className="font-serif text-xl font-semibold text-ink">
-                    Connect a chess account to sync your games automatically.
-                  </h3>
-                  <p className="font-serif text-sm text-graphite leading-relaxed max-w-xl">
-                    Link your Lichess or Chess.com account to automatically
-                    import your games, scan for tactical mistakes, and build
-                    your daily blunder drills.
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-3 border-t border-line/80 pt-4">
-                  <Link
-                    href="/connections"
-                    className={buttonVariants({
-                      variant: "default",
-                      size: "sm",
-                    })}
-                  >
-                    Connect chess account →
-                  </Link>
-                  <Link
-                    href="/signin"
-                    className={buttonVariants({
-                      variant: "outline",
-                      size: "sm",
-                    })}
-                  >
-                    Sign in
-                  </Link>
-                </div>
-              </CardContent>
-            </Card>
-          ) : !isGuest && libraryQuery.isLoading ? (
-            <StatusMessage tone="loading">Loading your games…</StatusMessage>
-          ) : !isGuest && libraryQuery.error ? (
-            <ErrorNotice
-              error={libraryQuery.error}
-              heading="Games unavailable"
-              message="Mainline could not load your imported games. Try the list again."
-              onRetry={() => void libraryQuery.refetch()}
-              retrying={libraryQuery.isFetching}
-              retryLabel="Reload games"
-            />
-          ) : isGuestSyncing && games.length === 0 ? (
-            <StatusMessage tone="loading">
-              Fetching your recent games…
-            </StatusMessage>
-          ) : games.length === 0 ? (
-            <Card gutter="B">
-              <CardContent className="flex flex-col gap-6 py-6">
-                <div className="flex flex-col gap-2 text-center">
-                  <h3 className="font-serif text-xl font-bold text-ink">
-                    Start converting your real games into personal drills
-                  </h3>
-                  <p className="text-graphite font-serif text-sm max-w-xl mx-auto leading-relaxed">
-                    {selectedPlatform === "manual"
-                      ? "Import PGN files or paste raw game text above. Mainline scans your moves for critical blunders and queues them for interactive practice."
-                      : platforms.length === 0
-                        ? "Connect your Lichess or Chess.com username. Mainline automatically pulls your recent games, identifies tactical mistakes, and generates custom training blocks."
-                        : `No ${platformLabel(selectedPlatform)} games imported yet. Click sync below to fetch your latest games or manage connected accounts.`}
-                  </p>
-                </div>
-
-                {selectedPlatform !== "manual" && (
-                  <div className="flex flex-wrap justify-center gap-3 border-t border-line/80 pt-4">
-                    <Button
-                      size="sm"
-                      disabled={sync.isPending || isGuestSyncing}
-                      onClick={() => void handleSync()}
-                    >
-                      {sync.isPending || isGuestSyncing
-                        ? "Syncing games…"
-                        : "Sync games now"}
-                    </Button>
-                    <Link
-                      href="/connections"
-                      className={buttonVariants({
-                        variant: "outline",
-                        size: "sm",
-                      })}
-                    >
-                      {platforms.length === 0
-                        ? "Connect Lichess or Chess.com"
-                        : "Manage connected accounts"}
-                    </Link>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          ) : (
-            <div className="grid gap-2">
-              {games.map((g) => (
-                <div
-                  key={g.id}
-                  className="flex flex-col gap-3 rounded-lg border border-line bg-card px-4 py-3 shadow-sheet transition-colors hover:border-ink/20 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="flex min-w-0 flex-col gap-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={cn(
-                          "rounded px-1.5 py-0.5 font-mono text-[0.6rem] font-bold uppercase",
-                          resultChipClass(g.result),
-                        )}
-                      >
-                        {resultLabel(g.result)}
-                      </span>
-                      <span className="truncate font-serif text-sm font-semibold text-ink">
-                        {colorWord(g.color)} vs {g.opponent ?? "Opponent"}
-                        {g.opponentRating != null && (
-                          <span className="text-graphite font-mono text-xs">
-                            {" "}
-                            ({g.opponentRating})
-                          </span>
-                        )}
-                      </span>
-                      {g.analyzed && (
-                        <span className="rounded bg-evergreen/10 px-1.5 py-0.5 font-mono text-[0.55rem] font-bold uppercase tracking-wide text-evergreen">
-                          Scanned
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-x-2 text-graphite font-mono text-[0.7rem]">
-                      <span>{platformLabel(g.platform)}</span>
-                      {g.timeControl && (
-                        <>
-                          <span aria-hidden>·</span>
-                          <span>{g.timeControl}</span>
-                        </>
-                      )}
-                      <span aria-hidden>·</span>
-                      <span>{formatGameDate(g.playedAt, g.platform)}</span>
-                      {g.opening && (
-                        <>
-                          <span aria-hidden>·</span>
-                          <span className="truncate">{g.opening}</span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                  {g.analyzed ? (
-                    <Link
-                      href={`/analysis/${g.id}`}
-                      className={cn(
-                        buttonVariants({ size: "sm", variant: "default" }),
-                        "self-start shrink-0 sm:self-auto",
-                      )}
-                    >
-                      Review game
-                    </Link>
-                  ) : (
-                    // Not scanned yet — turn the engine on for just this game. Neutral
-                    // outline, so it never looks like the same control as "Review game".
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="self-start shrink-0 sm:self-auto"
-                      disabled={
-                        analyzingGameId !== null || batchStatus === "running"
-                      }
-                      onClick={() => void runSingleAnalysis(g.id)}
-                    >
-                      {analyzingGameId === g.id ? "Scanning…" : "Scan game"}
-                    </Button>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        {/* Honest one-line recommendation (Seam 4.1 §Step5): no curated list, since the
-            player can already pick any game above. */}
-        {ratio && successBiasRationale && (
-          <section className="flex flex-col gap-3 rounded-lg border border-line bg-card px-5 py-4 shadow-sheet">
-            <p className="text-ink font-serif text-sm leading-relaxed">
-              When picking a game above, aim for roughly{" "}
-              <span className="font-mono font-semibold">
-                {ratio.winPct}% wins
-              </span>{" "}
-              to{" "}
-              <span className="font-mono font-semibold">
-                {ratio.lossPct}% losses
-              </span>{" "}
-              : {ratio.focusDescription}.
-            </p>
-            <MethodologyRationaleCard rationale={successBiasRationale} />
-          </section>
-        )}
+          <Button variant="quiet" size="sm" onClick={() => setImporting(true)}>
+            <FileUp className="h-4 w-4" aria-hidden />
+            Add PGN
+          </Button>
+        </div>
       </div>
-    </PageShell>
+      {syncNotice}
+      <ScanPrompt games={games} onScanned={reload} />
+      {shown.length > 0 ? (
+        <ul className="divide-y divide-line overflow-hidden rounded-md border border-line bg-paper-raised">
+          {shown.map((game) => (
+            <GameRow key={game.id} game={game} />
+          ))}
+        </ul>
+      ) : (
+        <p className="py-8 text-center text-graphite">
+          No {filter === "win" ? "wins" : "losses"} in your recent games.
+        </p>
+      )}
+      {importSheet}
+    </div>
+  );
+}
+
+const RESULT_DOT: Record<string, string> = {
+  win: "bg-evergreen",
+  loss: "bg-clay",
+};
+
+function GameRow({ game }: { game: ListedGame }) {
+  return (
+    <li>
+      <Link
+        href={`/analysis/${encodeURIComponent(game.id)}`}
+        className="flex min-h-16 items-center gap-3 px-4 py-3 transition-colors hover:bg-ink/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      >
+        <span
+          aria-hidden
+          className={cn(
+            "h-2.5 w-2.5 shrink-0 rounded-full",
+            RESULT_DOT[game.result ?? ""] ?? "bg-graphite/40",
+          )}
+        />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-medium text-ink">
+            {resultLabel(game.result)} against {game.opponent ?? "an opponent"}
+            {game.opponentRating != null && (
+              <span className="font-normal text-graphite">
+                {" "}
+                ({game.opponentRating})
+              </span>
+            )}
+          </span>
+          <span className="block truncate text-sm text-graphite">
+            {[
+              formatGameDate(game.playedAt, game.platform),
+              game.opening,
+              platformLabel(game.platform),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+        </span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-graphite" aria-hidden />
+      </Link>
+    </li>
+  );
+}
+
+/** The planner only knows the mistakes in games that Stockfish has read. */
+function ScanPrompt({
+  games,
+  onScanned,
+}: {
+  games: readonly ListedGame[];
+  onScanned: () => void;
+}) {
+  const utils = trpc.useUtils();
+  const { scan, progress, running } = useGameScan();
+  const waiting = games.filter((game) => !game.analyzed);
+  if (waiting.length === 0 && !running) return null;
+
+  const batch = waiting.slice(0, SCAN_BATCH);
+  const start = async () => {
+    await scan(batch);
+    await utils.analysis.invalidate();
+    onScanned();
+  };
+  return (
+    <div className="flex flex-col gap-3 rounded-md border border-line bg-paper-raised p-4 sm:flex-row sm:items-center sm:justify-between">
+      <p aria-live="polite" className="text-sm leading-relaxed text-ink">
+        {running && progress
+          ? `Looking for mistakes in game ${Math.min(progress.done + progress.failed + 1, progress.total)} of ${progress.total}. Keep this page open.`
+          : progress?.failed
+            ? `${progress.failed} of ${progress.total} games could not be scanned. The others are saved.`
+            : `${waiting.length} ${waiting.length === 1 ? "game has" : "games have"} not been scanned. Mainline plans your training around the mistakes it finds.`}
+      </p>
+      {!running && (
+        <Button
+          variant="secondary"
+          size="sm"
+          className="shrink-0"
+          onClick={() => void start()}
+        >
+          {batch.length < waiting.length
+            ? `Scan the last ${batch.length}`
+            : `Scan ${batch.length === 1 ? "it" : `all ${batch.length}`}`}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function NoGames({
+  hasAccount,
+  connections,
+  syncing,
+  onSync,
+  onImport,
+}: {
+  hasAccount: boolean;
+  connections: ReturnType<typeof useConnections>;
+  syncing: boolean;
+  onSync: () => void;
+  onImport: () => void;
+}) {
+  return (
+    <div className="flex max-w-md flex-col gap-5">
+      <p className="leading-relaxed text-graphite">
+        {hasAccount
+          ? "There are no games here yet. Check again after your next game, or add one yourself."
+          : "Connect the account you play on, and your recent games show up here."}
+      </p>
+      {hasAccount ? (
+        <Button className="self-start" onClick={onSync} disabled={syncing}>
+          {syncing ? "Checking…" : "Check for games"}
+        </Button>
+      ) : (
+        <ConnectAccounts connections={connections} />
+      )}
+      <Button variant="quiet" className="-ml-4 self-start" onClick={onImport}>
+        <FileUp className="h-4 w-4" aria-hidden />
+        Add a game from a PGN file
+      </Button>
+    </div>
   );
 }

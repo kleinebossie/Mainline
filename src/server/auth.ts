@@ -7,7 +7,7 @@ import { prisma } from "@/db/client";
 import { LichessProvider } from "@/server/auth-providers/lichess";
 import { upsertPlatformConnection } from "@/server/connections";
 import { admitBetaUser } from "@/server/beta-access";
-import { getOnboardingStatus } from "@/server/onboarding";
+import { isOnboardingComplete } from "@/server/onboarding";
 
 // Lichess needs no secret (public PKCE client), so it is always available, even in
 // CI/e2e without env. Add Google credentials to enable Google sign-in.
@@ -78,8 +78,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       }
       const userId = (token.id ?? user?.id) as string | undefined;
       if (token.onboarded !== true && userId) {
-        const status = await getOnboardingStatus(prisma, userId);
-        token.onboarded = status.complete;
+        token.onboarded = await isOnboardingComplete(prisma, userId);
       }
       return token;
     },

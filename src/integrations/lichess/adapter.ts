@@ -12,13 +12,20 @@ import {
   type PuzzleActivityInput,
   type RatingEntry,
 } from "@/integrations/adapter";
-import { politeFetch } from "@/integrations/http";
+import {
+  DEFAULT_BACKOFF,
+  GAME_EXPORT_POLICY,
+  politeFetch,
+} from "@/integrations/http";
 import { parseLichessNdjson } from "@/integrations/lichess/parse";
 
 const USER_URL = "https://lichess.org/api/user";
 const TOKEN_URL = "https://lichess.org/api/token";
 const GAMES_URL = "https://lichess.org/api/games/user";
 const PUZZLE_ACTIVITY_URL = "https://lichess.org/api/puzzle/activity";
+
+// Lichess asks clients to wait a full minute after a 429, so never retry inline.
+const LICHESS_POLICY = { ...DEFAULT_BACKOFF, maxRetries: 0 };
 
 interface LichessPerf {
   rating?: number;
@@ -45,7 +52,7 @@ export const lichessAdapter: PlatformAdapter = {
       "lichess",
       `${USER_URL}/${encodeURIComponent(conn.externalUsername)}`,
       { headers },
-      undefined,
+      LICHESS_POLICY,
       conn.beforeRequest,
     );
     if (res.status === 404) {
@@ -113,7 +120,7 @@ export const lichessAdapter: PlatformAdapter = {
       "lichess",
       `${GAMES_URL}/${encodeURIComponent(conn.externalUsername)}?${params}`,
       { headers },
-      undefined,
+      { ...GAME_EXPORT_POLICY, maxRetries: 0 },
       conn.beforeRequest,
     );
     if (res.status === 401) {
@@ -158,7 +165,7 @@ export const lichessAdapter: PlatformAdapter = {
           Accept: "application/x-ndjson",
         },
       },
-      undefined,
+      LICHESS_POLICY,
       conn.beforeRequest,
     );
     if (res.status === 401) {

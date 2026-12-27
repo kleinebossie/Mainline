@@ -2,10 +2,9 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Mainline: the honest chess training program",
+    name: "Mainline",
     short_name: "Mainline",
-    description:
-      "A personalized chess training program with graded, explainable recommendations.",
+    description: "A chess training plan from your own games.",
     start_url: "/today",
     scope: "/",
     display: "standalone",

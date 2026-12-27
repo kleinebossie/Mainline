@@ -37,6 +37,8 @@ export interface RetryJobResult {
   missedDayEvent?: boolean;
 }
 
+const ACTIVE_WINDOW_MS = 30 * DAY_MS;
+
 function utcDayStart(epoch: number): number {
   const date = new Date(epoch);
   date.setUTCHours(0, 0, 0, 0);
@@ -73,9 +75,16 @@ export async function enqueueDailyWork(
       await lockUserProgramMutation(tx, userId);
     }
 
-    const [users, connections, purges] = await Promise.all([
+    const [users, connections, unfinishedImports, purges] = await Promise.all([
+      // Adaptation and missed-day checks have nothing to say about someone who stopped.
       tx.user.findMany({
-        where: { id: { in: userIds }, deletedAt: null },
+        where: {
+          id: { in: userIds },
+          deletedAt: null,
+          activityEvents: {
+            some: { occurredAt: { gte: new Date(today - ACTIVE_WINDOW_MS) } },
+          },
+        },
         select: { id: true },
       }),
       tx.platformConnection.findMany({
@@ -86,12 +95,24 @@ export async function enqueueDailyWork(
         },
         select: { id: true },
       }),
+      tx.jobRun.findMany({
+        where: {
+          kind: "import_sync",
+          status: { in: ["queued", "error"] },
+          key: { startsWith: "import_sync:daily:" },
+        },
+        select: { key: true },
+      }),
       tx.accountPurgeLedger.findMany({
         where: { completedAt: null },
         select: { token: true },
       }),
     ]);
 
+    // A dead account would otherwise add one more failing job every day.
+    const alreadyQueued = new Set(
+      unfinishedImports.map((job) => job.key.split(":").at(-1)),
+    );
     const jobs = [
       ...users.flatMap((user) => [
         {
@@ -100,10 +121,12 @@ export async function enqueueDailyWork(
         },
         { kind: "day_missed", key: `day_missed:${missedKey}:${user.id}` },
       ]),
-      ...connections.map((connection) => ({
-        kind: "import_sync",
-        key: `import_sync:daily:${dayKey}:${connection.id}`,
-      })),
+      ...connections
+        .filter((connection) => !alreadyQueued.has(connection.id))
+        .map((connection) => ({
+          kind: "import_sync",
+          key: `import_sync:daily:${dayKey}:${connection.id}`,
+        })),
       ...purges.map((purge) => ({
         kind: ACCOUNT_PURGE_JOB_KIND,
         key: `account_purge:${purge.token}`,
@@ -142,7 +165,8 @@ export async function pruneOperationalRows(
     db.jobRun.deleteMany({
       where: {
         status: { in: ["success", "error"] },
-        finishedAt: { lt: new Date(today - 30 * DAY_MS) },
+        // Every retry refreshes finishedAt, so failing jobs would never age out by it.
+        createdAt: { lt: new Date(today - 30 * DAY_MS) },
       },
     }),
   ]);

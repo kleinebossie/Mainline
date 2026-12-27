@@ -235,7 +235,7 @@ describe("generateAndSaveProgram + getTodayProgram (round-trip)", () => {
     // puzzles fit a third item within the budget).
     expect(today!.items.map((i) => i.label)).toEqual([
       "Analyse your own games",
-      "Themed tactics (reflective)",
+      "Puzzles at your level",
       "Calculation / Visualisation drill",
     ]);
 
@@ -248,7 +248,7 @@ describe("generateAndSaveProgram + getTodayProgram (round-trip)", () => {
 
     // The puzzle item resolves an external Lichess URL from its theme (no seed needed).
     const tactics = today!.items.find(
-      (i) => i.label === "Themed tactics (reflective)",
+      (i) => i.label === "Puzzles at your level",
     )!;
     expect(tactics.externalUrl).toBe("https://lichess.org/training/mix");
     // Level 1300 minus the offset an 80% success target implies on the Elo scale.

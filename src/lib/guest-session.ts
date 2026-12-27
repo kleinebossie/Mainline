@@ -1,62 +1,38 @@
-import {
-  loadMethodology,
-  bandForRating,
-  type MethodologyConfig,
-} from "@/methodology";
-import { generateProgram, type ProgramItemDraft } from "@/engine/generator";
-import { systemClock, type Clock } from "@/lib/clock";
-import type { formatPrefsSchema, TargetFocus } from "@/lib/constraints";
+// A visitor's training data, kept in this browser until they sign in. The server plans the
+// sessions (src/server/guest-training.ts); this file only stores and reads.
 
-export type FormatPreferences = import("zod").infer<typeof formatPrefsSchema>;
+import {
+  constraintsInputSchema,
+  EMPTY_CONSTRAINTS,
+  type ConstraintsInput,
+  ownedRefs,
+} from "@/lib/constraints";
+import {
+  MAX_GUEST_ATTEMPTS,
+  MAX_GUEST_FEATURES,
+  guestConnectionSchema,
+  type GuestAttempt,
+  type GuestMigrationInput,
+  type GuestPlanInput,
+} from "@/lib/guest-training";
+import {
+  GUEST_GAMES_STORAGE_KEY,
+  readGuestGamesCache,
+} from "@/lib/guest-games";
+import { linkedSeedRating } from "@/lib/rating-snapshot";
+import { rawGameFeaturesSchema } from "@/lib/raw-features";
+import type { GuestBlock, GuestPlan } from "@/server/guest-training";
 
 export const GUEST_STORAGE_KEY = "mainline_guest_session_data";
+const MAX_STORED_EVENTS = 1_000;
 
 export interface GuestBaseline {
-  username?: string;
-  platform?: "lichess" | "chesscom";
   tacticalRatingEstimate: number;
   uncertainty: number;
-  topBlindspot?: string;
   calibratedAt?: string;
 }
 
-export interface GuestConstraints {
-  minutesPerDay: number;
-  daysPerWeek: number;
-  formatPrefs: FormatPreferences;
-  goals: string[];
-  ownedResources: Array<{ kind: string; label: string; externalRef?: string }>;
-}
-
-export interface GuestProgramItem {
-  id: string;
-  orderIndex: number;
-  activityId: string;
-  activityType: string;
-  label: string;
-  estMinutes: number;
-  params: Record<string, unknown>;
-  dimensionsTargeted: string[];
-  rationaleKey: string;
-  rationaleText: string;
-  evidenceGrade: string;
-  evidenceTier: number;
-  citationKey: string;
-  confidence: string;
-  soften: boolean;
-  status: "pending" | "done" | "skipped";
-}
-
-export interface GuestProgram {
-  id: string;
-  createdAt: string;
-  scheduledDate: string;
-  methodologyVersion: string;
-  items: GuestProgramItem[];
-}
-
 export interface GuestActivityEvent {
-  id: string;
   type: string;
   occurredAt: string;
   programItemId?: string;
@@ -77,37 +53,39 @@ export interface GuestConnection {
   status: "active" | "revoked";
   connectedAt: string;
   lastSyncedAt?: string | null;
-  ratings?: Record<string, { rating: number; rd?: number; games?: number }>;
+  ratings?: Record<
+    string,
+    { rating?: number; rd?: number | null; games?: number | null }
+  >;
 }
+
+/** Dates are ISO strings here, because JSON storage has no date type. */
+export type GuestProgram = Omit<GuestPlan, "createdAt" | "scheduledDate"> & {
+  createdAt: string;
+  scheduledDate: string;
+};
 
 export interface GuestSessionData {
   baseline: GuestBaseline | null;
-  constraints: GuestConstraints | null;
+  constraints: ConstraintsInput | null;
   program: GuestProgram | null;
   activityEvents: GuestActivityEvent[];
   calibrationResponses?: GuestCalibrationResponse[];
   connections?: GuestConnection[];
+  /** The plan was made before the latest change to the time, formats, or level. */
+  planStale?: boolean;
   updatedAt: string;
 }
 
-export const DEFAULT_GUEST_CONSTRAINTS: GuestConstraints = {
-  minutesPerDay: 20,
-  daysPerWeek: 5,
+export const DEFAULT_GUEST_CONSTRAINTS: ConstraintsInput = {
+  ...EMPTY_CONSTRAINTS,
   formatPrefs: {
+    ...EMPTY_CONSTRAINTS.formatPrefs,
     formats: ["rapid", "blitz"],
-    preferredVariety: false,
-    targetFocus: "online" as TargetFocus,
   },
-  goals: ["improve_tactics", "blunder_reduction"],
-  ownedResources: [],
 };
 
-export const DEFAULT_GUEST_BASELINE: GuestBaseline = {
-  tacticalRatingEstimate: 1450,
-  uncertainty: 350,
-};
-
-function createDefaultGuestSession(): GuestSessionData {
+function emptySession(): GuestSessionData {
   return {
     baseline: null,
     constraints: null,
@@ -117,324 +95,290 @@ function createDefaultGuestSession(): GuestSessionData {
   };
 }
 
-/** Read the guest session from browser storage. */
-export function getGuestSession(): GuestSessionData {
-  try {
-    const storage =
-      typeof window !== "undefined" && window.localStorage
-        ? window.localStorage
-        : typeof localStorage !== "undefined"
-          ? localStorage
-          : null;
-    if (!storage) return createDefaultGuestSession();
-    const raw = storage.getItem(GUEST_STORAGE_KEY);
-    if (!raw) return createDefaultGuestSession();
-    return JSON.parse(raw) as GuestSessionData;
-  } catch {
-    return createDefaultGuestSession();
-  }
-}
-
-/** Save updated guest session data to browser storage. */
-export function saveGuestSession(data: GuestSessionData): void {
-  try {
-    const storage =
-      typeof window !== "undefined" && window.localStorage
-        ? window.localStorage
-        : typeof localStorage !== "undefined"
-          ? localStorage
-          : null;
-    if (!storage) return;
-    data.updatedAt = new Date().toISOString();
-    storage.setItem(GUEST_STORAGE_KEY, JSON.stringify(data));
-  } catch {
-    // Ignore storage quota errors.
-  }
-}
-
-/** Check whether the user has stored guest data. */
-export function hasGuestData(): boolean {
-  try {
-    const session = getGuestSession();
-    return Boolean(
-      session.baseline ||
-      session.constraints ||
-      session.program ||
-      (session.connections && session.connections.length > 0),
-    );
-  } catch {
-    return false;
-  }
-}
-
-/** Check whether the current browser environment is in guest mode. */
-export function isGuestSession(): boolean {
-  try {
-    const cookie =
-      typeof document !== "undefined"
-        ? document.cookie
-        : typeof window !== "undefined" && window.document
-          ? window.document.cookie
-          : "";
-    const hasGuestCookie = cookie.includes("mainline_guest=1");
-    if (hasGuestCookie) return true;
-    const hasAuthCookie =
-      cookie.includes("authjs.session-token") ||
-      cookie.includes("next-auth.session-token") ||
-      cookie.includes("__Secure-authjs.session-token");
-    if (hasAuthCookie) return false;
-    return hasGuestData();
-  } catch {
-    return false;
-  }
-}
-
-/** Save or update guest tactical baseline. */
-export function saveGuestBaseline(
-  baseline: Partial<GuestBaseline>,
-): GuestSessionData {
-  const current = getGuestSession();
-  const nextBaseline: GuestBaseline = {
-    ...(current.baseline ?? DEFAULT_GUEST_BASELINE),
-    ...baseline,
-  };
-  const updated: GuestSessionData = {
-    ...current,
-    baseline: nextBaseline,
-  };
-  saveGuestSession(updated);
-  return updated;
-}
-
-/** Save or update guest training constraints. */
-export function saveGuestConstraints(
-  constraints: GuestConstraints,
-): GuestSessionData {
-  const current = getGuestSession();
-  const updated: GuestSessionData = {
-    ...current,
-    constraints,
-  };
-  saveGuestSession(updated);
-  return updated;
-}
-
-/** Save updated calibration responses in guest session. */
-export function saveGuestCalibrationResponses(
-  responses: GuestCalibrationResponse[],
-): GuestSessionData {
-  const current = getGuestSession();
-  const updated: GuestSessionData = {
-    ...current,
-    calibrationResponses: responses,
-  };
-  saveGuestSession(updated);
-  return updated;
-}
-
-/** Clear guest calibration data upon retake. */
-export function clearGuestCalibration(): GuestSessionData {
-  const current = getGuestSession();
-  const updated: GuestSessionData = {
-    ...current,
-    baseline: null,
-    calibrationResponses: [],
-  };
-  saveGuestSession(updated);
-  return updated;
-}
-
-/** Save a guest platform connection. */
-export function saveGuestConnection(conn: GuestConnection): GuestSessionData {
-  const current = getGuestSession();
-  const existing = current.connections ?? [];
-  const updatedConnections = [
-    ...existing.filter((c) => c.platform !== conn.platform),
-    conn,
-  ];
-  const updated: GuestSessionData = {
-    ...current,
-    connections: updatedConnections,
-    baseline: {
-      ...(current.baseline ?? DEFAULT_GUEST_BASELINE),
-      username: conn.externalUsername,
-      platform: conn.platform,
-    },
-  };
-  saveGuestSession(updated);
-  return updated;
-}
-
-/** Remove a guest platform connection. */
-export function removeGuestConnection(platformOrId: string): GuestSessionData {
-  const current = getGuestSession();
-  const existing = current.connections ?? [];
-  const updatedConnections = existing.filter(
-    (c) => c.id !== platformOrId && c.platform !== platformOrId,
+/** Programs saved before the server planned guest sessions had no honesty text or level. */
+function isCurrentProgram(program: unknown): program is GuestProgram {
+  return (
+    typeof program === "object" &&
+    program !== null &&
+    "honesty" in program &&
+    "level" in program
   );
-  const updated: GuestSessionData = {
-    ...current,
-    connections: updatedConnections,
-  };
-  saveGuestSession(updated);
-  return updated;
 }
 
-/** Record a completed training drill or outcome in guest session. */
-export function recordGuestActivityEvent(
-  event: Omit<GuestActivityEvent, "id" | "occurredAt">,
-): GuestSessionData {
-  const current = getGuestSession();
-  const newEvent: GuestActivityEvent = {
-    id: `guest_event_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-    occurredAt: new Date().toISOString(),
-    ...event,
-  };
-
-  const updated: GuestSessionData = {
-    ...current,
-    activityEvents: [...current.activityEvents, newEvent],
-  };
-
-  if (event.programItemId && updated.program) {
-    updated.program = {
-      ...updated.program,
-      items: updated.program.items.map((item) =>
-        item.id === event.programItemId
-          ? {
-              ...item,
-              status: event.type === "skip" ? "skipped" : "done",
-            }
-          : item,
-      ),
-    };
+/** Older versions stored goals as plain words and left out the session style. */
+function readConstraints(stored: unknown): ConstraintsInput | null {
+  if (typeof stored !== "object" || stored === null) return null;
+  const candidate = { ...EMPTY_CONSTRAINTS, ...stored };
+  for (const attempt of [
+    candidate,
+    { ...candidate, goals: [], ownedResources: [] },
+  ]) {
+    const parsed = constraintsInputSchema.safeParse(attempt);
+    if (parsed.success) return parsed.data;
   }
-
-  saveGuestSession(updated);
-  return updated;
+  return null;
 }
 
-/** Update the status of a specific guest program item. */
+export function getGuestSession(): GuestSessionData {
+  if (typeof window === "undefined") return emptySession();
+  try {
+    const raw = window.localStorage.getItem(GUEST_STORAGE_KEY);
+    if (!raw) return emptySession();
+    const stored = JSON.parse(raw) as GuestSessionData;
+    return {
+      ...emptySession(),
+      ...stored,
+      constraints: readConstraints(stored.constraints),
+      program: isCurrentProgram(stored.program) ? stored.program : null,
+      activityEvents: Array.isArray(stored.activityEvents)
+        ? stored.activityEvents
+        : [],
+    };
+  } catch {
+    return emptySession();
+  }
+}
+
+function update(changes: Partial<GuestSessionData>): GuestSessionData {
+  const next: GuestSessionData = {
+    ...getGuestSession(),
+    ...changes,
+    updatedAt: new Date().toISOString(),
+  };
+  try {
+    window.localStorage.setItem(GUEST_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Storage is full or blocked. The page keeps working with what it holds in memory.
+  }
+  return next;
+}
+
+export function hasGuestData(): boolean {
+  const session = getGuestSession();
+  return Boolean(
+    session.baseline ||
+    session.constraints ||
+    session.program ||
+    session.activityEvents.length ||
+    session.connections?.length,
+  );
+}
+
+export const saveGuestBaseline = (baseline: GuestBaseline) =>
+  update({ baseline, planStale: true });
+
+export const saveGuestConstraints = (constraints: ConstraintsInput) =>
+  update({ constraints, planStale: true });
+
+export const saveGuestCalibrationResponses = (
+  calibrationResponses: GuestCalibrationResponse[],
+) => update({ calibrationResponses });
+
+export function saveGuestConnection(
+  connection: GuestConnection,
+): GuestSessionData {
+  const others = (getGuestSession().connections ?? []).filter(
+    (existing) => existing.platform !== connection.platform,
+  );
+  return update({ connections: [...others, connection], planStale: true });
+}
+
+export function removeGuestConnection(
+  platform: GuestConnection["platform"],
+): GuestSessionData {
+  return update({
+    connections: (getGuestSession().connections ?? []).filter(
+      (connection) => connection.platform !== platform,
+    ),
+  });
+}
+
+/** Save a new plan. Blocks already closed today stay at the top of the list. */
+export function saveGuestPlan(
+  plan: GuestPlan,
+  closed: readonly GuestBlock[] = [],
+): GuestSessionData {
+  return update({
+    planStale: false,
+    program: {
+      ...plan,
+      createdAt: plan.createdAt.toISOString(),
+      scheduledDate: plan.scheduledDate.toISOString(),
+      items: [...closed, ...plan.items].map((item, orderIndex) => ({
+        ...item,
+        orderIndex,
+      })),
+    },
+  });
+}
+
 export function updateGuestProgramItemStatus(
   itemId: string,
   status: "pending" | "done" | "skipped",
 ): GuestSessionData {
-  const current = getGuestSession();
-  if (!current.program) return current;
-
-  const updated: GuestSessionData = {
-    ...current,
+  const { program } = getGuestSession();
+  if (!program) return getGuestSession();
+  return update({
     program: {
-      ...current.program,
-      items: current.program.items.map((it) =>
-        it.id === itemId ? { ...it, status } : it,
+      ...program,
+      items: program.items.map((item) =>
+        item.id === itemId ? { ...item, status } : item,
       ),
     },
-  };
-  saveGuestSession(updated);
-  return updated;
-}
-
-/** Clear all guest session data upon successful account migration. */
-export function clearGuestSession(): void {
-  if (typeof window === "undefined") return;
-  try {
-    localStorage.removeItem(GUEST_STORAGE_KEY);
-    localStorage.removeItem("mainline_reveal_seen");
-  } catch {
-    // Ignore storage errors.
-  }
-}
-
-/**
- * Generate a pure deterministic daily program for guest mode (L2).
- * Uses versioned methodology config and generator packing.
- */
-export function generateGuestProgram(
-  clock: Clock = systemClock,
-  methodologyLoader: (version?: string) => MethodologyConfig = loadMethodology,
-): GuestProgram {
-  const session = getGuestSession();
-  const baseline = session.baseline ?? DEFAULT_GUEST_BASELINE;
-  const constraints = session.constraints ?? DEFAULT_GUEST_CONSTRAINTS;
-  const cfg = methodologyLoader();
-  const band = bandForRating(baseline.tacticalRatingEstimate, cfg);
-
-  const rawOutput = generateProgram({
-    band,
-    tacticalRating: baseline.tacticalRatingEstimate,
-    weaknessSignals: [],
-    dueItems: [],
-    constraints: {
-      minutesPerDay: constraints.minutesPerDay,
-      formats: constraints.formatPrefs.formats,
-      ownedRefs: constraints.ownedResources
-        .map((r) => r.externalRef || r.label)
-        .filter(Boolean),
-    },
-    clock,
-    config: cfg,
   });
+}
 
-  const now = new Date(clock.now());
-  const programId = `guest_program_${now.toISOString().split("T")[0]}`;
+export function recordGuestActivityEvent(
+  event: Omit<GuestActivityEvent, "occurredAt">,
+): GuestSessionData {
+  const { activityEvents } = getGuestSession();
+  return update({
+    activityEvents: [
+      ...activityEvents,
+      { ...event, occurredAt: new Date().toISOString() },
+    ].slice(-MAX_STORED_EVENTS),
+  });
+}
 
-  const items: GuestProgramItem[] = rawOutput.items.map(
-    (draft: ProgramItemDraft, index: number) => ({
-      id: `guest_item_${index}_${draft.activityId}`,
-      orderIndex: draft.orderIndex,
-      activityId: draft.activityId,
-      activityType: draft.activityType,
-      label: draft.label,
-      estMinutes: draft.estMinutes,
-      params: (draft.params ?? {}) as unknown as Record<string, unknown>,
-      dimensionsTargeted: draft.dimensionsTargeted,
-      rationaleKey: draft.rationaleKey,
-      rationaleText: draft.rationaleText,
-      evidenceGrade: draft.evidenceGrade,
-      evidenceTier: draft.evidenceTier,
-      citationKey: draft.citationKey,
-      confidence: draft.confidence,
-      soften: draft.soften,
-      status: "pending",
+export function recordGuestAttempt(
+  programItemId: string,
+  attempt: Omit<GuestAttempt, "at">,
+): GuestSessionData {
+  return recordGuestActivityEvent({
+    type: attempt.kind === "puzzle" ? "puzzle_attempt" : "drill_done",
+    programItemId,
+    payload: { ...attempt },
+  });
+}
+
+/** Every saved result the planner can use, newest last. */
+export function guestAttempts(
+  session: GuestSessionData,
+  programItemId?: string,
+): GuestAttempt[] {
+  return session.activityEvents
+    .flatMap((event): GuestAttempt[] => {
+      const { kind, ref, correct, solveTimeMs } = event.payload;
+      const at = Date.parse(event.occurredAt);
+      if (kind !== "puzzle" && kind !== "endgame") return [];
+      if (typeof ref !== "string" || typeof correct !== "boolean") return [];
+      if (Number.isNaN(at)) return [];
+      if (programItemId && event.programItemId !== programItemId) return [];
+      return [
+        {
+          kind,
+          ref,
+          correct,
+          at,
+          ...(typeof solveTimeMs === "number" ? { solveTimeMs } : {}),
+        },
+      ];
+    })
+    .slice(-MAX_GUEST_ATTEMPTS);
+}
+
+export function reviewedGuestGameIds(
+  events: readonly GuestActivityEvent[],
+): Set<string> {
+  return new Set(
+    events.flatMap((event) => {
+      const gameId = event.payload?.gameId;
+      return event.type === "game_analysed" && typeof gameId === "string"
+        ? [gameId]
+        : [];
     }),
   );
-
-  const guestProgram: GuestProgram = {
-    id: programId,
-    createdAt: now.toISOString(),
-    scheduledDate: now.toISOString(),
-    methodologyVersion: cfg.version,
-    items,
-  };
-
-  const updatedSession: GuestSessionData = {
-    ...session,
-    program: guestProgram,
-  };
-  saveGuestSession(updatedSession);
-
-  return guestProgram;
 }
 
-export const SEEN_ANALYSIS_INTRO_KEY = "mainline_seen_analysis_intro";
-
-/** Check whether the user has already seen the one-time game analysis explanation. */
-export function hasSeenAnalysisIntro(): boolean {
-  if (typeof window === "undefined") return false;
-  try {
-    return localStorage.getItem(SEEN_ANALYSIS_INTRO_KEY) === "true";
-  } catch {
-    return false;
-  }
+/** The best rating in the linked accounts, or null without one. */
+export function guestLinkedRating(session: GuestSessionData): number | null {
+  const ratings = (platform: GuestConnection["platform"]) =>
+    session.connections?.find((c) => c.platform === platform)?.ratings;
+  return linkedSeedRating({
+    lichessRatings: ratings("lichess"),
+    chesscomRatings: ratings("chesscom"),
+    primaryFormat: session.constraints?.formatPrefs.formats.at(-1),
+  });
 }
 
-/** Record that the user has seen the one-time game analysis explanation. */
-export function markSeenAnalysisIntro(): void {
-  if (typeof window === "undefined") return;
+function guestStartRating(session: GuestSessionData): number | null {
+  return session.baseline?.calibratedAt
+    ? session.baseline.tacticalRatingEstimate
+    : guestLinkedRating(session);
+}
+
+/** Everything a new account can take over from this browser. */
+export function guestMigrationInput(
+  session: GuestSessionData,
+): GuestMigrationInput {
+  const { program } = session;
+  const today = new Date().toISOString().slice(0, 10);
+  return {
+    constraints: session.constraints,
+    calibration: session.baseline?.calibratedAt
+      ? { uncertainty: session.baseline.uncertainty }
+      : null,
+    startRating: guestStartRating(session),
+    connections: (session.connections ?? []).flatMap((connection) => {
+      const parsed = guestConnectionSchema.safeParse(connection);
+      return parsed.success ? [parsed.data] : [];
+    }),
+    attempts: guestAttempts(session),
+    closedBlocks: (program?.scheduledDate.slice(0, 10) === today
+      ? program.items
+      : []
+    ).flatMap((item) =>
+      item.status === "done" || item.status === "skipped"
+        ? [
+            {
+              activityId: item.activityId,
+              activityType: item.activityType,
+              params: item.params,
+              dueItemRefs: item.dueItemRefs,
+              status: item.status,
+            },
+          ]
+        : [],
+    ),
+  };
+}
+
+/** Everything the server needs to plan today's session for this browser. */
+export function guestPlanInput(
+  session: GuestSessionData,
+  closed: readonly GuestBlock[] = [],
+): GuestPlanInput {
+  const constraints = session.constraints ?? DEFAULT_GUEST_CONSTRAINTS;
+  const games = readGuestGamesCache();
+  const reviewed = reviewedGuestGameIds(session.activityEvents);
+  return {
+    startRating: guestStartRating(session),
+    minutesPerDay: constraints.minutesPerDay,
+    formats: constraints.formatPrefs.formats,
+    ownedRefs: ownedRefs(constraints),
+    platform: session.connections?.[0]?.platform ?? null,
+    attempts: guestAttempts(session),
+    features: games
+      .flatMap((game) => {
+        const parsed = rawGameFeaturesSchema.safeParse(game.rawFeatures);
+        return parsed.success ? [parsed.data] : [];
+      })
+      .slice(0, MAX_GUEST_FEATURES),
+    hasUnreviewedGames: games.some((game) => !reviewed.has(game.id)),
+    closedBlocks: closed.map((item) => ({
+      activityId: item.activityId,
+      activityType: item.activityType,
+      params: item.params,
+      dueItemRefs: item.dueItemRefs,
+    })),
+  };
+}
+
+export function clearGuestSession(): void {
   try {
-    localStorage.setItem(SEEN_ANALYSIS_INTRO_KEY, "true");
+    window.localStorage.removeItem(GUEST_STORAGE_KEY);
+    window.localStorage.removeItem(GUEST_GAMES_STORAGE_KEY);
   } catch {
-    // Ignore storage quota errors.
+    // Storage is blocked, so there was nothing to clear.
   }
 }

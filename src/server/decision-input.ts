@@ -12,7 +12,7 @@ import {
   type WeaknessSignal,
 } from "@/methodology";
 import { type Clock } from "@/lib/clock";
-import { EMPTY_CONSTRAINTS } from "@/lib/constraints";
+import { EMPTY_CONSTRAINTS, ownedRefs } from "@/lib/constraints";
 import {
   programDecisionInputSchema,
   type DecisionDueItem,
@@ -102,9 +102,6 @@ export async function assembleProgramDecisionInput(
   const minutesPerDay = effectiveConstraints.minutesPerDay;
   const formats = effectiveConstraints.formatPrefs.formats;
   const ownedResources = effectiveConstraints.ownedResources;
-  const ownedRefs = ownedResources.flatMap((r) =>
-    r.externalRef ? [r.externalRef, r.label] : [r.label],
-  );
   const depthVsBreadth = effectiveConstraints.sessionStyle.depthVsBreadth;
 
   const latestSkillState = await findSkillStates(db, userId);
@@ -127,8 +124,7 @@ export async function assembleProgramDecisionInput(
 
   // The guided analysis queue only makes sense with unreviewed scanned games; the
   // generator receives this as plain input so it stays query-free (L2).
-  const hasUnreviewedGames =
-    (await unreviewedGames(db, userId, 1)).length > 0;
+  const hasUnreviewedGames = (await unreviewedGames(db, userId, 1)).length > 0;
 
   const trainingPrefRow = await findTrainingPreferenceState(db, userId);
   const activityFit = { ...trainingPrefRow.preferences.enjoyment };
@@ -200,7 +196,7 @@ export async function assembleProgramDecisionInput(
       constraints: {
         minutesPerDay,
         formats,
-        ownedRefs,
+        ownedRefs: ownedRefs(effectiveConstraints),
         depthVsBreadth,
         activityFit,
         resourceFit,
@@ -210,8 +206,4 @@ export async function assembleProgramDecisionInput(
       hasUnreviewedGames,
     },
   };
-}
-
-export function parsePersistedSnapshot(raw: unknown): ProgramDecisionInput {
-  return programDecisionInputSchema.parse(raw);
 }

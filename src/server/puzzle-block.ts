@@ -28,11 +28,7 @@ export async function selectBlockPuzzles(
   spec: PuzzleBlockSpec,
 ): Promise<LichessPuzzle[]> {
   const themes = spec.themes?.length ? spec.themes : [spec.theme ?? "mix"];
-  const slots = planThemeSlots(
-    themes,
-    spec.count,
-    spec.structure ?? "blocked",
-  );
+  const slots = planThemeSlots(themes, spec.count, spec.structure ?? "blocked");
   const used = new Set(spec.excludePuzzleIds);
 
   const take = async (theme: string, count: number) => {

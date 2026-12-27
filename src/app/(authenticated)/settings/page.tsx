@@ -1,15 +1,14 @@
-import { PageShell } from "@/components/app-shell";
-import { ConstraintsForm } from "@/app/onboarding/constraints/constraints-form";
-import { AnalysisRunner } from "@/app/settings/analysis-runner";
-import { AccountActions } from "@/app/settings/account-actions";
+import type { Metadata } from "next";
+
 import { OperationsPanel } from "@/app/settings/operations-panel";
-import { FeedbackPanel } from "@/app/settings/feedback-panel";
+import { Section } from "@/app/settings/section";
+import { Settings } from "@/app/settings/settings";
+import { PageShell } from "@/components/app-shell";
 import { prisma } from "@/db/client";
 import { getSession } from "@/server/session";
-import { loadMethodology, rationaleFor } from "@/methodology";
 
-// Settings (VISION §5/§7). Auth-gated. The post-onboarding home for constraints,
-// assessment, delivery-fit feedback, analysis, and account controls.
+export const metadata: Metadata = { title: "Settings" };
+
 export default async function SettingsPage() {
   const session = await getSession();
   const account = session?.user?.id
@@ -18,47 +17,16 @@ export default async function SettingsPage() {
         select: { role: true },
       })
     : null;
-  const ifThenRationale = rationaleFor("if_then_plan", loadMethodology());
-
   return (
-    <PageShell
-      eyebrow="Training and account controls"
-      title="Settings"
-      lede="Set real constraints, review assessment inputs, and tell Mainline where delivery can improve."
-    >
-      <div className="flex flex-col gap-14">
-        <section className="flex flex-col gap-4">
-          <h2 className="eyebrow border-b border-line/80 pb-3">Your plan</h2>
-          <p className="text-graphite text-sm leading-relaxed font-serif">
-            Time, goals, formats and your if-then plan. Saving updates the
-            program. Regenerate Today to see it reflected.
-          </p>
-          <ConstraintsForm
-            ifThenRationale={ifThenRationale}
-            continueHref="/today"
-            continueLabel="Go to Today →"
-          />
-        </section>
-
-        <section id="feedback" className="scroll-mt-24 flex flex-col gap-4">
-          <h2 className="eyebrow border-b border-line/80 pb-3">Feedback</h2>
-          <FeedbackPanel />
-        </section>
-
-        <section id="analysis" className="scroll-mt-24 flex flex-col gap-4">
-          <h2 className="eyebrow border-b border-line/80 pb-3">Analysis</h2>
-          <AnalysisRunner />
-        </section>
-
-        <AccountActions />
-
-        {account?.role === "admin" && (
-          <section id="admin" className="scroll-mt-24 flex flex-col gap-4">
-            <h2 className="eyebrow border-b border-line/80 pb-3">Operations</h2>
+    <PageShell title="Settings" width="reading">
+      <Settings />
+      {account?.role === "admin" && (
+        <div className="mt-14">
+          <Section id="admin" title="Operations">
             <OperationsPanel />
-          </section>
-        )}
-      </div>
+          </Section>
+        </div>
+      )}
     </PageShell>
   );
 }

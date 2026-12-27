@@ -17,7 +17,7 @@ import {
   parseChessComGame,
   type ChessComGame,
 } from "@/integrations/chesscom/parse";
-import { politeFetch } from "@/integrations/http";
+import { GAME_EXPORT_POLICY, politeFetch } from "@/integrations/http";
 import { PLATFORM_USER_AGENT } from "@/integrations/user-agent";
 
 const PUB_BASE = "https://api.chess.com/pub/player";
@@ -25,6 +25,15 @@ const PUB_BASE = "https://api.chess.com/pub/player";
 // Infra bounds (not methodology): cap a single import so a deep history does not
 // blow the free-tier budget; the rest backfills incrementally later (§6.5).
 const MAX_ARCHIVES_PER_IMPORT = 3; // newest months first
+// An incremental sync keeps more: the month is already downloaded, and the cursor moves on.
+const MAX_INCREMENTAL_GAMES = 500;
+
+/** False when a monthly archive (".../YYYY/MM") ended before `since`. */
+function archiveMayContain(url: string, since: number | undefined): boolean {
+  const match = /\/(\d{4})\/(\d{2})$/.exec(url);
+  if (!since || !match) return true;
+  return Date.UTC(Number(match[1]), Number(match[2]), 1) > since;
+}
 
 // Subset of the Chess.com /stats response we read (raw, no interpretation).
 interface ChessComFormatStats {
@@ -191,28 +200,41 @@ export const chessComAdapter: PlatformAdapter = {
     }
     const { archives = [] } = (await listRes.json()) as { archives?: string[] };
 
+    const limit = since ? Math.max(max, MAX_INCREMENTAL_GAMES) : max;
     const out: ImportedGameInput[] = [];
     // Newest months first; stop once we have enough.
-    for (const url of archives.slice(-MAX_ARCHIVES_PER_IMPORT).reverse()) {
+    const recent = archives
+      .slice(-MAX_ARCHIVES_PER_IMPORT)
+      .filter((url) => archiveMayContain(url, since))
+      .reverse();
+    for (const url of recent) {
       const monthRes = await politeFetch(
         "chesscom",
         url,
         { headers },
-        undefined,
+        GAME_EXPORT_POLICY,
         conn.beforeRequest,
       );
-      if (!monthRes.ok) continue; // skip a bad month rather than fail the whole import
+      if (monthRes.status === 404) continue;
+      // Hiding a failed month would move the sync cursor past games nobody fetched.
+      if (!monthRes.ok) {
+        throw new PlatformError(
+          "network",
+          "chesscom",
+          `Chess.com archive fetch failed (${monthRes.status})`,
+        );
+      }
       const { games = [] } = (await monthRes.json()) as {
         games?: ChessComGame[];
       };
-      for (const g of games) {
-        const parsed = parseChessComGame(g, username);
-        if (!parsed) continue;
-        if (since && parsed.playedAt < since) continue;
-        out.push(parsed);
-      }
-      if (out.length >= max) break;
+      const month = games.flatMap((game) => {
+        const parsed = parseChessComGame(game, username);
+        return parsed && (!since || parsed.playedAt >= since) ? [parsed] : [];
+      });
+      // Chess.com lists a month oldest first. Keep the newest games under the cap.
+      out.push(...month.sort((a, b) => b.playedAt - a.playedAt));
+      if (out.length >= limit) break;
     }
-    return out.slice(0, max);
+    return out.slice(0, limit);
   },
 };

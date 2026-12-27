@@ -7,7 +7,7 @@ import { Calendar, BarChart2, BookOpen, TrendingUp } from "lucide-react";
 
 import { AccountMenu } from "@/components/account-menu";
 import { NAV } from "@/components/navigation";
-import { useNavigationDataPrefetch } from "@/components/navigation-data-prefetch";
+import { Wordmark } from "@/components/wordmark";
 import { cn } from "@/lib/utils";
 
 const TAB_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -17,46 +17,8 @@ const TAB_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   "/progress": TrendingUp,
 };
 
-export function Wordmark({ className }: { className?: string }) {
-  return (
-    <Link
-      href="/today"
-      aria-label="Mainline"
-      className={cn(
-        "group inline-flex items-center gap-2 rounded-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-paper min-h-10 sm:min-h-0",
-        className,
-      )}
-    >
-      <svg
-        className="h-6 w-6 shrink-0"
-        viewBox="0 0 512 512"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        aria-hidden="true"
-      >
-        <rect
-          width="512"
-          height="512"
-          rx="96"
-          fill="currentColor"
-          fillOpacity="0.08"
-        />
-        <path
-          d="M120 376V136h56l80 132 80-132h56v240h-54V240l-82 120-82-120v136z"
-          fill="currentColor"
-        />
-        <circle cx="392" cy="120" r="28" fill="hsl(var(--evergreen))" />
-      </svg>
-      <span className="font-serif text-lg font-bold tracking-tight text-ink">
-        Mainline
-      </span>
-    </Link>
-  );
-}
-
 function TopBar() {
   const pathname = usePathname();
-  const prefetch = useNavigationDataPrefetch();
 
   return (
     <header className="sticky top-0 z-30 h-[54px] border-b border-line bg-paper/85 backdrop-blur-md">
@@ -76,8 +38,6 @@ function TopBar() {
                 key={item.href}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                onMouseEnter={() => prefetch(item.href)}
-                onFocus={() => prefetch(item.href)}
                 className={cn(
                   "relative flex h-8 items-center justify-center rounded-xs px-3 font-sans text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   active
@@ -104,7 +64,6 @@ function TopBar() {
 
 function BottomTabBar() {
   const pathname = usePathname();
-  const prefetch = useNavigationDataPrefetch();
 
   return (
     <nav
@@ -121,8 +80,6 @@ function BottomTabBar() {
             key={item.href}
             href={item.href}
             aria-current={active ? "page" : undefined}
-            onMouseEnter={() => prefetch(item.href)}
-            onFocus={() => prefetch(item.href)}
             className={cn(
               "flex flex-1 flex-col items-center justify-center gap-1 py-1 text-center font-sans transition-colors min-h-[48px]",
               active
@@ -175,9 +132,7 @@ export function PageShell({
       >
         {(eyebrow || title || lede) && (
           <header className="settle mb-6 flex flex-col gap-2 sm:mb-8">
-            {eyebrow && (
-              <p className="eyebrow text-graphite">{eyebrow}</p>
-            )}
+            {eyebrow && <p className="eyebrow text-graphite">{eyebrow}</p>}
             {title && (
               <h1 className="font-serif text-3xl font-semibold leading-tight tracking-tight sm:text-4xl text-ink">
                 {title}

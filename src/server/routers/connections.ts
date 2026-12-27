@@ -8,8 +8,10 @@ import type { Prisma } from "@prisma/client";
 
 import { PlatformError, type Platform } from "@/integrations/adapter";
 import { chessComAdapter } from "@/integrations/chesscom/adapter";
-import { lichessAdapter } from "@/integrations/lichess/adapter";
-import { revokeLichessToken } from "@/integrations/lichess/adapter";
+import {
+  lichessAdapter,
+  revokeLichessToken,
+} from "@/integrations/lichess/adapter";
 import {
   ApiCallBudgetExceededError,
   assertApiCallBudget,
@@ -19,8 +21,11 @@ import {
   upsertPlatformConnection,
 } from "@/server/connections";
 import { expectedError } from "@/server/errors";
-import { publicProcedure, router } from "@/server/trpc";
+import { assertGuestAllowance } from "@/server/guest-rate-limit";
+import { protectedProcedure, publicProcedure, router } from "@/server/trpc";
 import { lockUserProgramMutation } from "@/db/user-mutation-lock";
+
+const ADAPTERS = { lichess: lichessAdapter, chesscom: chessComAdapter };
 
 function profileLookupError(
   error: unknown,
@@ -54,13 +59,13 @@ function profileLookupError(
 
 export const connectionsRouter = router({
   // Tokens are NEVER selected — the client only sees safe metadata.
-  list: publicProcedure.query(async ({ ctx }) => {
-    const userId = ctx.session?.user?.id;
-    if (!userId) {
-      return [];
-    }
-    return ctx.prisma.platformConnection.findMany({
-      where: { userId },
+  list: protectedProcedure.query(async ({ ctx }) => {
+    const user = await ctx.prisma.user.findUnique({
+      where: { id: ctx.userId },
+      select: { primaryPlatform: true },
+    });
+    const connections = await ctx.prisma.platformConnection.findMany({
+      where: { userId: ctx.userId },
       orderBy: { connectedAt: "asc" },
       select: {
         id: true,
@@ -71,165 +76,97 @@ export const connectionsRouter = router({
         lastSyncedAt: true,
       },
     });
+    return connections.map((connection) => ({
+      ...connection,
+      isPrimary: connection.platform === user?.primaryPlatform,
+    }));
   }),
 
-  // The user's preferred home platform — defaults the constraints/onboarding picker and the
-  // Today "play a game" deep link. Set via analysis.setPrimaryPlatform.
-  getPrimaryPlatform: publicProcedure.query(async ({ ctx }) => {
-    const userId = ctx.session?.user?.id;
-    if (!userId) {
-      return { primaryPlatform: null };
-    }
-    const user = await ctx.prisma.user.findUnique({
-      where: { id: userId },
-      select: { primaryPlatform: true },
-    });
-    return { primaryPlatform: user?.primaryPlatform ?? null };
-  }),
-
-  addLichessUsername: publicProcedure
-    .input(z.object({ username: z.string().trim().min(1).max(50) }))
+  /** The account that sets the playing rating and the "play a game" link. */
+  setPrimary: protectedProcedure
+    .input(z.object({ platform: z.enum(["lichess", "chesscom"]) }))
     .mutation(async ({ ctx, input }) => {
+      await ctx.prisma.user.update({
+        where: { id: ctx.userId },
+        data: { primaryPlatform: input.platform },
+      });
+    }),
+
+  /** Look the player up, then link them. A visitor's browser stores the result itself. */
+  add: publicProcedure
+    .input(
+      z.object({
+        platform: z.enum(["lichess", "chesscom"]),
+        username: z.string().trim().min(1).max(50),
+      }),
+    )
+    .mutation(async ({ ctx, input: { platform, username } }) => {
       const userId = ctx.session?.user?.id;
-      let profile;
-      try {
-        profile = await lichessAdapter.fetchProfile({
-          platform: "lichess",
-          externalUsername: input.username,
-          beforeRequest: () => {
+      const profile = await ADAPTERS[platform]
+        .fetchProfile({
+          platform,
+          externalUsername: username,
+          beforeRequest: async () => {
             if (userId) {
-              return assertApiCallBudget(
+              await assertApiCallBudget(
                 ctx.prisma,
                 userId,
-                "lichess",
+                platform,
                 new Date(),
               );
+            } else {
+              assertGuestAllowance(ctx, "platform");
             }
-            return Promise.resolve();
           },
+        })
+        .catch((error: unknown) => {
+          throw profileLookupError(error, platform, username);
         });
-      } catch (err) {
-        throw profileLookupError(err, "lichess", input.username);
-      }
+      const { externalUsername, ratings } = profile;
 
       if (!userId) {
-        return {
-          id: `guest_conn_lichess_${Date.now()}`,
-          platform: "lichess" as const,
-          externalUsername: profile.externalUsername,
-          ratings: profile.ratings,
-        };
+        return { id: `guest_${platform}`, platform, externalUsername, ratings };
       }
 
-      const existing = await ctx.prisma.platformConnection.findUnique({
-        where: {
-          userId_platform: { userId, platform: "lichess" },
-        },
-        select: { externalUsername: true, accessToken: true },
-      });
-      if (replacesOAuthUsername(existing, profile.externalUsername)) {
-        throw expectedError.conflict(
-          "Disconnect the signed-in Lichess account before linking a different username.",
-        );
+      if (platform === "lichess") {
+        const existing = await ctx.prisma.platformConnection.findUnique({
+          where: { userId_platform: { userId, platform } },
+          select: { externalUsername: true, accessToken: true },
+        });
+        if (replacesOAuthUsername(existing, externalUsername)) {
+          throw expectedError.conflict(
+            "Disconnect the signed-in Lichess account before linking a different username.",
+          );
+        }
       }
-      const conn = await upsertPlatformConnection({
+      const connection = await upsertPlatformConnection({
         userId,
-        platform: "lichess",
-        externalUsername: profile.externalUsername,
+        platform,
+        externalUsername,
       });
-
-      if (profile.ratings && Object.keys(profile.ratings).length > 0) {
+      await ctx.prisma.user.updateMany({
+        where: { id: userId, primaryPlatform: null },
+        data: { primaryPlatform: platform },
+      });
+      if (Object.keys(ratings).length > 0) {
         await ctx.prisma.chessProfileSnapshot.create({
           data: {
-            id: `snapshot_${conn.id}_${Date.now()}`,
             userId,
-            platform: "lichess",
+            platform,
             capturedAt: new Date(),
-            ratings: profile.ratings as unknown as Prisma.InputJsonValue,
+            ratings: ratings as unknown as Prisma.InputJsonValue,
             totalGames: profile.totalGames ?? 0,
             raw: {},
           },
         });
       }
-
-      return {
-        id: conn.id,
-        platform: conn.platform,
-        externalUsername: conn.externalUsername,
-        ratings: profile.ratings,
-      };
+      return { id: connection.id, platform, externalUsername, ratings };
     }),
 
-  addChessComUsername: publicProcedure
-    .input(z.object({ username: z.string().trim().min(1).max(50) }))
-    .mutation(async ({ ctx, input }) => {
-      const userId = ctx.session?.user?.id;
-      let profile;
-      try {
-        // fetchProfile doubles as validation: it 404s for a non-existent player.
-        profile = await chessComAdapter.fetchProfile({
-          platform: "chesscom",
-          externalUsername: input.username,
-          beforeRequest: () => {
-            if (userId) {
-              return assertApiCallBudget(
-                ctx.prisma,
-                userId,
-                "chesscom",
-                new Date(),
-              );
-            }
-            return Promise.resolve();
-          },
-        });
-      } catch (err) {
-        throw profileLookupError(err, "chesscom", input.username);
-      }
-
-      if (!userId) {
-        return {
-          id: `guest_conn_chesscom_${Date.now()}`,
-          platform: "chesscom" as const,
-          externalUsername: profile.externalUsername,
-          ratings: profile.ratings,
-        };
-      }
-
-      const conn = await upsertPlatformConnection({
-        userId,
-        platform: "chesscom",
-        externalUsername: profile.externalUsername,
-      });
-
-      if (profile.ratings && Object.keys(profile.ratings).length > 0) {
-        await ctx.prisma.chessProfileSnapshot.create({
-          data: {
-            id: `snapshot_${conn.id}_${Date.now()}`,
-            userId,
-            platform: "chesscom",
-            capturedAt: new Date(),
-            ratings: profile.ratings as unknown as Prisma.InputJsonValue,
-            totalGames: profile.totalGames ?? 0,
-            raw: {},
-          },
-        });
-      }
-
-      return {
-        id: conn.id,
-        platform: conn.platform,
-        externalUsername: conn.externalUsername,
-        ratings: profile.ratings,
-      };
-    }),
-
-  disconnect: publicProcedure
+  disconnect: protectedProcedure
     .input(z.object({ id: z.string().min(1) }))
     .mutation(async ({ ctx, input }) => {
-      const userId = ctx.session?.user?.id;
-      if (!userId) {
-        return { id: input.id };
-      }
+      const { userId } = ctx;
       const conn = await ctx.prisma.platformConnection.findFirst({
         where: { id: input.id, userId },
       });

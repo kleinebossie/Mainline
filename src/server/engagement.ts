@@ -1,4 +1,4 @@
-// Persists engagement events and preferences. Engine and methodology own policy.
+// Persists engagement events. Engine and methodology own policy.
 // Summary generation uses an injected clock for reproducibility.
 
 import type { Prisma, PrismaClient } from "@prisma/client";
@@ -8,7 +8,7 @@ import {
   rationaleFor,
   type MethodologyConfig,
 } from "@/methodology";
-import { clampReminderCadence, onStateChange } from "@/engine/events";
+import { onStateChange } from "@/engine/events";
 import {
   consistencyGrid,
   consistencyStreak,
@@ -17,25 +17,15 @@ import {
 } from "@/engine/math/consistency";
 import { DAY_MS, systemClock, type Clock } from "@/lib/clock";
 import {
-  notificationPrefInputSchema,
-  type NotificationPrefInput,
-} from "@/lib/engagement";
-import {
   appendRewardEvents,
   countCompletedActivities,
   findActiveDayEpochs,
   findLatestUnseenRewardEvent,
-  findRecentRewardEvents,
-  getNotificationPref,
-  upsertNotificationPref,
 } from "@/db/engagement";
 import { lockUserProgramMutation } from "@/db/user-mutation-lock";
 import { assertActiveJobClaim, type JobClaim } from "@/server/jobs";
 
-type Db = Pick<
-  PrismaClient,
-  "activityEvent" | "rewardEvent" | "notificationPref" | "programItem"
->;
+type Db = Pick<PrismaClient, "activityEvent" | "rewardEvent" | "programItem">;
 type TransactionalDb = Db & Pick<PrismaClient, "$transaction">;
 
 // Display bound only; streak calculations still use the full methodology window.
@@ -248,23 +238,7 @@ export interface EngagementSummary {
     windowDays: number;
   };
   grid: { date: Date; active: boolean }[];
-  gridCaption: {
-    text: string;
-    evidenceGrade: string;
-    evidenceTier: number;
-    citationKey: string;
-    soften: boolean;
-  };
-  recentEvents: RewardEventView[];
   latestUnseenRecovery: RewardEventView | null;
-  notifications: {
-    enabled: boolean;
-    channel: string;
-    cadenceCap: number;
-    quietHours: string | null;
-    cap: number;
-  };
-  habitExpectationDays: number;
 }
 
 export async function getEngagementSummary(
@@ -291,17 +265,14 @@ export async function getEngagementSummary(
   }));
 
   const ledger = ledgerMap(cfg);
-  const [recent, latestUnseenRecoveryRow] = await Promise.all([
-    findRecentRewardEvents(db, userId, 8),
-    findLatestUnseenRewardEvent(db, userId, "recovery_prompt"),
-  ]);
-  const recentEvents = recent.map((r) => toRewardView(r, cfg, ledger));
+  const latestUnseenRecoveryRow = await findLatestUnseenRewardEvent(
+    db,
+    userId,
+    "recovery_prompt",
+  );
   const latestUnseenRecovery = latestUnseenRecoveryRow
     ? toRewardView(latestUnseenRecoveryRow, cfg, ledger)
     : null;
-
-  const pref = await getNotificationPref(db, userId);
-  const caption = rationaleFor("consistency_grid", cfg);
 
   return {
     streak: {
@@ -312,55 +283,6 @@ export async function getEngagementSummary(
       windowDays,
     },
     grid,
-    gridCaption: {
-      text: caption.value,
-      evidenceGrade: caption.grade,
-      evidenceTier: caption.tier,
-      citationKey: caption.citationKey,
-      soften: caption.soften,
-    },
-    recentEvents,
     latestUnseenRecovery,
-    notifications: {
-      enabled: pref?.enabled ?? false,
-      channel: pref?.channel ?? "none",
-      cadenceCap: pref?.cadenceCap ?? 0,
-      quietHours: pref?.quietHours ?? null,
-      cap: e.reminderCadenceCapPerDay.value,
-    },
-    habitExpectationDays: e.habitExpectationDays.value,
-  };
-}
-
-export interface SavedNotificationPref {
-  enabled: boolean;
-  channel: string;
-  cadenceCap: number;
-  quietHours: string | null;
-  cap: number;
-}
-
-/** Clamp reminder cadence to methodology policy before persistence. */
-export async function saveNotificationPref(
-  db: Db,
-  userId: string,
-  rawInput: NotificationPrefInput,
-): Promise<SavedNotificationPref> {
-  const input = notificationPrefInputSchema.parse(rawInput);
-  const cfg = loadMethodology();
-  const cadenceCap = clampReminderCadence(input.cadenceCap, cfg);
-  const saved = await upsertNotificationPref(db, {
-    userId,
-    channel: input.channel,
-    cadenceCap,
-    enabled: input.enabled,
-    quietHours: input.quietHours ?? null,
-  });
-  return {
-    enabled: saved.enabled,
-    channel: saved.channel,
-    cadenceCap: saved.cadenceCap,
-    quietHours: saved.quietHours,
-    cap: cfg.engagement.reminderCadenceCapPerDay.value,
   };
 }

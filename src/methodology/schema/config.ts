@@ -331,6 +331,11 @@ const prioritizationSchema = z.object({
       .optional(),
     // Upper bound on games scheduled in one session, so a fast format can't fill it.
     maxGamesPerSession: gradedValue(z.number().int().positive()).optional(),
+    // Added in research-1.5.0: due work may not crowd out all other training.
+    maxEndgamesPerSession: gradedValue(z.number().int().positive()).optional(),
+    maxReviewShare: gradedValue(z.number().min(0).max(1)).optional(),
+    maxActivityShare: gradedValue(z.number().min(0).max(1)).optional(),
+    minBlockMinutes: gradedValue(z.number().positive()).optional(),
   }),
   // Frequency and load-cycling guidance is retained as explicit methodology
   // data. The current Engine remains daily and time-budget based.

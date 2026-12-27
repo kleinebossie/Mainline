@@ -2,7 +2,35 @@ import { withSentryConfig } from "@sentry/nextjs";
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  poweredByHeader: false,
   transpilePackages: ["lucide-react"],
+  async redirects() {
+    // The landing page is static, so the session cookie decides here who skips it.
+    // Auth.js splits a long cookie into numbered parts.
+    const sessionCookies = [
+      "authjs.session-token",
+      "__Secure-authjs.session-token",
+    ].flatMap((name) => [name, `${name}.0`]);
+    return [
+      ...sessionCookies.map((key) => ({
+        source: "/",
+        has: [{ type: "cookie", key }],
+        destination: "/today",
+        permanent: false,
+      })),
+      // Pages that moved.
+      ...[
+        ["/connections", "/settings#accounts"],
+        ["/onboarding/constraints", "/onboarding"],
+        ["/onboarding/reveal", "/today"],
+        ["/train", "/today"],
+      ].map(([source, destination]) => ({
+        source,
+        destination,
+        permanent: true,
+      })),
+    ];
+  },
   // Cross-origin isolation so multi-threaded stockfish.wasm (SharedArrayBuffer) works
   // client-side later (BUILD.md §6.5). Applied app-wide.
   async headers() {

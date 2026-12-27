@@ -3,7 +3,7 @@
   "channel": "research",
   "releasedOn": "2026-12-27",
   "sourceDocument": "planning/METHODOLOGY.md",
-  "summary": "Keeps the puzzle level current from first attempts, derives puzzle difficulty from the success target, and rotates tactical themes instead of repeating one.",
+  "summary": "Keeps the puzzle level current from first attempts, derives puzzle difficulty from the success target, rotates tactical themes instead of repeating one, and stops due work from filling a whole session.",
   "retainedBestGuesses": [
     "Step sizes, the provisional window, theme pools, set sizes, and rotation weights are Grade C product best guesses."
   ],
@@ -13,7 +13,11 @@
   "evidenceChanges": [
     "Added a logistic rating update (glickman2012) over first attempts with fresh puzzles.",
     "Replaced the contested per-band rating offsets with the offset the success target implies on the same scale.",
-    "Applied the existing blocked, clustered, and interleaved practice structure to puzzle selection."
+    "Applied the existing blocked, clustered, and interleaved practice structure to puzzle selection.",
+    "Limited reviews and drills to a share of the session and new endgames to one per session, as product best guesses.",
+    "Added Southwick et al. 2026 (44,213 Chess.com players, observational) and stopped calling games the strongest route to improvement. Based on the published abstract, not the full text.",
+    "Limited every activity to half of a session while another one can use the time, and stopped planning blocks shorter than five minutes, as product best guesses.",
+    "Lowered the grade for reviewing your own games from B to C. The earlier source compares wins with losses and does not test review itself."
   ],
   "aggregateBasis": "None. No Mainline aggregate has informed this release.",
   "limitations": [

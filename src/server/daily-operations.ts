@@ -59,7 +59,8 @@ export async function runDailyOperations(
           { status: "running", lockedUntil: { lte: now } },
         ],
       },
-      orderBy: [{ createdAt: "asc" }, { key: "asc" }],
+      // Repeated failures go last so they cannot use up the run before healthy work.
+      orderBy: [{ attempt: "asc" }, { createdAt: "desc" }, { key: "asc" }],
       take: remainingCapacity,
       select: { id: true, kind: true, key: true },
     });

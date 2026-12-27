@@ -1,363 +1,243 @@
 "use client";
 
+import { Check } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { trpc } from "@/lib/trpc/react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { asEvidenceGrade, GradeMark } from "@/components/evidence";
-import {
-  TransparencyCard,
-  TransparencyCardGroup,
-  type TransparencyCardItem,
-} from "@/components/transparency-card";
-import { StatusMessage } from "@/components/ui/status-message";
+import { useLibrary } from "@/app/library/use-library";
+import { Button } from "@/components/ui/button";
 import { ErrorNotice } from "@/components/ui/error-notice";
+import { StatusMessage } from "@/components/ui/status-message";
+import { WhyButton, type Rationale } from "@/components/ui/why-button";
+import { EMPTY_CONSTRAINTS } from "@/lib/constraints";
+import { trpc } from "@/lib/trpc/react";
 import type { GradedCopy, LibraryView } from "@/server/library";
 
-// The "Library" client (BUILD.md M14). Renders the deliberately-external layer: graded book
-// recommendations (with the cognitive-load block rule already applied server-side), the
-// book-study protocol, the 2D/3D modality + OTB guidance (gated by the user's play medium),
-// and rolled-up progress. Study-session logging lives on Today, where scheduled external
-// work is completed. Every recommendation shows how strong its evidence is: never a rating promise.
+type Book = LibraryView["books"][number];
 
-/** A graded "why" block rendered as the brand's TransparencyCard (confidence is a band prior). */
-function Why({
-  copy,
-  defaultCollapsed,
-}: {
-  copy: GradedCopy;
-  defaultCollapsed?: boolean;
-}) {
+/** Everything here is a rule for the player's level, not a finding about the player. */
+const why = (title: string, copy: GradedCopy): Rationale => ({
+  title,
+  rationaleText: copy.text,
+  evidenceGrade: copy.grade,
+  evidenceTier: copy.tier,
+  citationKey: copy.citationKey,
+  citationSource: copy.citationSource,
+  confidence: "low",
+  soften: copy.soften,
+  flag: copy.flag,
+});
+
+export function Library() {
+  const { library, owner } = useLibrary();
+  const { data } = library;
+  if (library.error && !data) {
+    return (
+      <ErrorNotice
+        error={library.error}
+        heading="The library did not load"
+        message="Try again."
+        onRetry={() => void library.refetch()}
+        retrying={library.isFetching}
+      />
+    );
+  }
+  if (!data) {
+    return <StatusMessage tone="loading">Loading books…</StatusMessage>;
+  }
   return (
-    <TransparencyCard
-      rationaleText={copy.text}
-      evidenceGrade={copy.grade}
-      evidenceTier={copy.tier}
-      citationKey={copy.citationKey}
-      citationSource={copy.citationSource}
-      confidence="low"
-      soften={copy.soften}
-      flag={copy.flag}
-      defaultCollapsed={defaultCollapsed}
-    />
+    <div className="flex flex-col gap-12">
+      <section aria-label="Books for your level">
+        <ul className="divide-y divide-line border-y border-line">
+          {data.books.map((book) => (
+            <BookRow key={book.id} book={book} owner={owner} />
+          ))}
+        </ul>
+      </section>
+      <Protocol protocol={data.protocol} />
+      {data.modality.surfacePhysical && <Modality modality={data.modality} />}
+      {data.progress.length > 0 && <Reading progress={data.progress} />}
+    </div>
   );
 }
 
-function whyItem(title: string, copy: GradedCopy): TransparencyCardItem {
-  return {
-    title,
-    rationaleText: copy.text,
-    evidenceGrade: copy.grade,
-    evidenceTier: copy.tier,
-    citationKey: copy.citationKey,
-    citationSource: copy.citationSource,
-    confidence: "low",
-    soften: copy.soften,
-    flag: copy.flag,
-  };
-}
-
-type Protocol = LibraryView["protocol"];
-
-function ProtocolStep({
-  step,
-  title,
-  children,
+function BookRow({
+  book,
+  owner: { constraints, save, saving, error },
 }: {
-  step: number;
-  title: string;
-  children: ReactNode;
+  book: Book;
+  owner: ReturnType<typeof useLibrary>["owner"];
 }) {
+  const utils = trpc.useUtils();
+
+  async function toggle() {
+    const current = constraints ?? EMPTY_CONSTRAINTS;
+    const others = current.ownedResources.filter(
+      ({ externalRef, label }) =>
+        externalRef !== book.id &&
+        label.trim().toLowerCase() !== book.title.toLowerCase(),
+    );
+    const saved = await save({
+      ...current,
+      ownedResources: book.owned
+        ? others
+        : [
+            ...others,
+            { kind: "book", label: book.title, externalRef: book.id },
+          ],
+    });
+    if (saved) await utils.library.get.invalidate();
+  }
+
   return (
-    <li className="flex flex-col gap-1 border-b border-line/70 pb-4 last:border-b-0">
-      <div className="flex items-baseline gap-2">
-        <span className="eyebrow !text-[0.62rem] text-evergreen shrink-0">
-          Step {step}
-        </span>
-        <h3 className="text-ink font-serif text-base font-semibold leading-snug">
-          {title}
-        </h3>
+    <li className="flex flex-col gap-3 py-5">
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h2 className="font-serif text-lg font-semibold leading-snug text-ink">
+            {book.title}
+          </h2>
+          <p className="text-sm text-graphite">
+            {book.author} · {book.category}
+          </p>
+        </div>
+        <Button
+          variant={book.owned ? "secondary" : "outline"}
+          size="sm"
+          className="shrink-0"
+          aria-pressed={book.owned}
+          aria-label={`I own ${book.title}`}
+          disabled={saving || constraints === undefined}
+          onClick={() => void toggle()}
+        >
+          {book.owned && <Check className="h-4 w-4" aria-hidden />}I own this
+        </Button>
       </div>
-      <div className="text-graphite font-serif text-sm leading-relaxed mt-0.5">
-        {children}
-      </div>
+      <p className="max-w-prose leading-relaxed text-ink">{book.why}</p>
+      {error && (
+        <p role="alert" className="text-sm text-clay">
+          That was not saved. Try again.
+        </p>
+      )}
+      <WhyButton
+        className="-ml-2 self-start"
+        title={book.title}
+        items={[
+          {
+            rationaleText: book.why,
+            evidenceGrade: book.evidenceGrade,
+            evidenceTier: book.evidenceTier,
+            citationKey: book.citationKey,
+            citationSource: book.citationSource,
+            confidence: "low",
+          },
+        ]}
+      />
     </li>
   );
 }
 
-function BookStudyProtocol({ protocol }: { protocol: Protocol }) {
-  const hasWoodpecker = protocol.woodpecker.cycles.length > 0;
-
+function Block({
+  title,
+  items,
+  children,
+}: {
+  title: string;
+  items?: Rationale[];
+  children: ReactNode;
+}) {
   return (
-    <Card gutter={asEvidenceGrade(protocol.activeRecall.grade)}>
-      <CardHeader>
-        <CardTitle>How to study a book</CardTitle>
-        <p className="text-graphite font-serif text-sm leading-relaxed">
-          Use the book you own. Mainline gives the workflow and the log; the
-          actual pages stay in the book.
-        </p>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-6">
-        <ol className="flex flex-col gap-4">
-          <ProtocolStep step={1} title="Pick today's unit">
-            Follow the book&apos;s own chapter, exercise, or game order. Stop
-            when the assigned session time is done; do not turn it into a
-            marathon.
-          </ProtocolStep>
-          <ProtocolStep step={2} title="Cover the answer">
-            Set the position, hide the solution, and calculate before reading.
-            Say or write your candidate move and plan, then check after up to{" "}
-            <span className="text-ink font-mono tabular-nums">
-              {protocol.activeRecall.timeLimitMin} min
-            </span>
-            .
-          </ProtocolStep>
-          <ProtocolStep step={3} title="Check and mark outcome">
-            Mark the attempt as correct, almost, or missed, or log a success
-            percentage. Aim for{" "}
-            <span className="text-ink font-mono tabular-nums">
-              {protocol.calibration.targetPct}%
-            </span>{" "}
-            success. Below{" "}
-            <span className="text-ink font-mono tabular-nums">
-              {protocol.calibration.lowerPct}%
-            </span>{" "}
-            suggests the book may be too hard; above{" "}
-            <span className="text-ink font-mono tabular-nums">
-              {protocol.calibration.upperPct}%
-            </span>{" "}
-            suggests it may be too easy.
-          </ProtocolStep>
-          <ProtocolStep step={4} title="Log the position">
-            Record the chapter, exercise or game number, minutes, and success
-            rate. For tactics workbooks, add the Woodpecker cycle number so the
-            next repeat stays in sequence.
-          </ProtocolStep>
-          {hasWoodpecker && (
-            <ProtocolStep step={5} title="Use spaced Woodpecker cycles">
-              A Woodpecker cycle means re-solving the same set later, faster:
-              work through it carefully first, then repeat it after spaced gaps
-              with a tighter clock. This builds fluency and pattern recognition;
-              it is not proof of rating gain.
-            </ProtocolStep>
-          )}
-        </ol>
-
-        {hasWoodpecker && (
-          <div className="border-evergreen/30 bg-evergreen/5 rounded-md border p-4">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h3 className="font-serif text-base font-semibold">
-                Woodpecker spacing
-              </h3>
-              <span className="text-graphite font-mono text-[0.7rem] uppercase tracking-[0.12em]">
-                at least {protocol.woodpecker.recommendedMinCycles} cycles
-              </span>
-            </div>
-            <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {protocol.woodpecker.cycles.map((cycle) => (
-                <div
-                  key={cycle.cycle}
-                  className="rounded-sm border border-line/80 bg-paper/70 px-3 py-2"
-                >
-                  <p className="text-ink font-mono text-xs tabular-nums">
-                    Cycle {cycle.cycle}
-                  </p>
-                  <p className="text-graphite mt-1 font-serif text-sm">
-                    Re-solve after {cycle.intervalDays} day
-                    {cycle.intervalDays === 1 ? "" : "s"}.
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        <TransparencyCardGroup
-          items={[
-            whyItem("Active recall", protocol.activeRecall),
-            whyItem("Difficulty calibration", protocol.calibration),
-            whyItem("Woodpecker cycles", protocol.woodpecker),
-          ]}
-        />
-      </CardContent>
-    </Card>
+    <section className="flex flex-col gap-4">
+      <h2 className="font-serif text-2xl font-semibold text-ink">{title}</h2>
+      {children}
+      {items && (
+        <WhyButton className="-ml-2 self-start" title={title} items={items} />
+      )}
+    </section>
   );
 }
 
-export function Library() {
-  const library = trpc.library.get.useQuery();
-
-  if (library.isLoading) {
-    return <StatusMessage tone="loading">Loading your library…</StatusMessage>;
-  }
-  if (library.error) {
-    return (
-      <ErrorNotice
-        error={library.error}
-        heading="Library unavailable"
-        message="Mainline could not load your recommendations. Try the library again."
-        onRetry={() => void library.refetch()}
-        retrying={library.isFetching}
-        retryLabel="Reload library"
-      />
-    );
-  }
-  const data = library.data;
-  if (!data) {
-    return (
-      <StatusMessage tone="neutral" heading="Library not tailored yet">
-        Finish setup first; we tailor these to your level and how you play.
-      </StatusMessage>
-    );
-  }
-
+function Protocol({
+  protocol: { activeRecall, calibration, woodpecker },
+}: {
+  protocol: LibraryView["protocol"];
+}) {
+  const { cycles, recommendedMinCycles } = woodpecker;
   return (
-    <div className="flex flex-col gap-8">
-      <p className="text-graphite font-mono text-xs">
-        Tailored to your level (
-        <span className="text-ink">{data.bandLabel}</span>) and how you play (
-        <span className="text-ink capitalize">{data.targetFocus}</span>).
-      </p>
-
-      {/* --- 2D/3D modality + over-the-board calibration (gated by play medium) --- */}
-      <section className="flex flex-col gap-4">
-        <h2 className="font-serif text-2xl font-semibold tracking-tight">
-          Screen vs. board
-        </h2>
-        <Card gutter={asEvidenceGrade(data.modality.split.grade)}>
-          <CardHeader>
-            <CardTitle className="flex flex-wrap items-baseline justify-between gap-3">
-              <span>Your modality split</span>
-              <span className="text-graphite font-mono text-sm tabular-nums">
-                {data.modality.digitalPct}% screen · {data.modality.physicalPct}
-                % board
-              </span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            {data.modality.surfacePhysical ? (
-              <>
-                <p className="text-ink font-serif text-sm leading-relaxed">
-                  {data.modality.physicalBoardAdvice}
-                </p>
-                <div className="border-l-2 border-evergreen/40 pl-3">
-                  <p className="eyebrow !text-[0.62rem]">
-                    Over-the-board tournament simulation
-                  </p>
-                  <p className="text-ink mt-1 font-serif text-sm leading-relaxed">
-                    {data.modality.otbCadence}
-                  </p>
-                </div>
-              </>
-            ) : (
-              <p className="text-graphite font-serif text-sm leading-relaxed">
-                You train online, so a screen-first split is right: it maximises
-                how many patterns you see per hour. If you ever play
-                over-the-board, switch your play medium in Setup and we&apos;ll
-                add physical-board work.
-              </p>
-            )}
-            {data.modality.surfacePhysical ? (
-              <TransparencyCardGroup
-                items={[
-                  whyItem("Modality split", data.modality.split),
-                  whyItem("Tournament simulation", data.modality.otb),
-                ]}
-              />
-            ) : (
-              <Why copy={data.modality.split} />
-            )}
-          </CardContent>
-        </Card>
-      </section>
-
-      {/* --- Book-study protocol --- */}
-      <section className="flex flex-col gap-4">
-        <BookStudyProtocol protocol={data.protocol} />
-      </section>
-
-      {/* --- Recommended books --- */}
-      <section className="flex flex-col gap-4">
-        <h2 className="font-serif text-2xl font-semibold tracking-tight">
-          Recommended for you
-        </h2>
-        <p className="text-graphite font-serif text-sm leading-relaxed -mt-2">
-          We never host these. They stay where you bought or borrowed them.
-          Books that would overload your level are left out on purpose.
-        </p>
-        {data.books.length === 0 ? (
-          <StatusMessage tone="neutral" heading="No recommendations yet">
-            There are no book recommendations for your current setup yet.
-          </StatusMessage>
-        ) : (
-          data.books.map((b) => (
-            <Card
-              key={b.id}
-              gutter={asEvidenceGrade(b.evidenceGrade)}
-              provisional
-            >
-              <CardHeader className="pb-3">
-                <CardTitle className="flex flex-wrap items-baseline justify-between gap-2">
-                  <span>{b.title}</span>
-                  {b.owned && (
-                    <span className="text-evergreen border-evergreen/40 bg-evergreen/10 rounded-sm border px-2 py-0.5 font-mono text-[0.62rem] uppercase tracking-wide">
-                      You own this
-                    </span>
-                  )}
-                </CardTitle>
-                <p className="text-graphite mt-1 font-mono text-xs">
-                  {b.author} · {b.category}
-                </p>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-3">
-                <p className="text-ink font-serif text-sm leading-relaxed">
-                  {b.why}
-                </p>
-                <div className="flex flex-wrap items-center gap-3">
-                  <GradeMark grade={b.evidenceGrade} tier={b.evidenceTier} />
-                </div>
-              </CardContent>
-            </Card>
-          ))
+    <Block
+      title="How to study a chess book"
+      items={[
+        why("Think before you read", activeRecall),
+        why("The right difficulty", calibration),
+        ...(cycles.length > 0 ? [why("Repeating a set", woodpecker)] : []),
+      ]}
+    >
+      <ol className="flex max-w-prose list-decimal flex-col gap-3 pl-5 leading-relaxed text-ink marker:text-graphite">
+        <li>
+          Set up the position and cover the answer. Think for up to{" "}
+          {activeRecall.timeLimitMin} minutes, choose a move, then read on.
+        </li>
+        <li>
+          Aim to get about {calibration.targetPct}% right. Below{" "}
+          {calibration.lowerPct}% the book is too hard for now. Above{" "}
+          {calibration.upperPct}% it is too easy.
+        </li>
+        <li>Stop when the time for the block is over, and log the chapter.</li>
+        {cycles.length > 0 && (
+          <li>
+            For a tactics book, solve the same set at least{" "}
+            {recommendedMinCycles} times. Wait{" "}
+            {cycles
+              .map(({ intervalDays }) => intervalDays)
+              .filter((days) => days > 0)
+              .join(", then ")}{" "}
+            days between rounds.
+          </li>
         )}
-      </section>
+      </ol>
+    </Block>
+  );
+}
 
-      {/* --- Progress --- */}
-      {data.progress.length > 0 && (
-        <section className="flex flex-col gap-4">
-          <h2 className="font-serif text-2xl font-semibold tracking-tight">
-            Your progress
-          </h2>
-          {data.progress.map((p) => (
-            <Card key={p.resourceRefId}>
-              <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-6">
-                <div>
-                  <p className="text-ink font-serif text-sm font-medium">
-                    {p.title ?? p.resourceRefId}
-                  </p>
-                  <p className="text-graphite mt-1 font-mono text-xs">
-                    {p.sessions} session{p.sessions === 1 ? "" : "s"}
-                    {p.totalMinutes > 0 && ` · ${p.totalMinutes} min`}
-                    {p.position?.chapter != null &&
-                      ` · chapter ${p.position.chapter}`}
-                    {p.position?.unitCount != null &&
-                      ` · ${p.position.unitCount} ${
-                        p.studyUnit === "games" ? "games" : "exercises"
-                      }`}
-                    {p.woodpeckerCycle != null &&
-                      ` · cycle ${p.woodpeckerCycle}`}
-                  </p>
-                </div>
-                {p.lastSuccessRate != null && (
-                  <span className="text-graphite font-mono text-xs tabular-nums">
-                    last {Math.round(p.lastSuccessRate * 100)}%
-                  </span>
-                )}
-              </CardContent>
-            </Card>
-          ))}
-        </section>
-      )}
-    </div>
+function Modality({ modality }: { modality: LibraryView["modality"] }) {
+  return (
+    <Block
+      title="Use a real board"
+      items={[
+        why("Screen or board", modality.split),
+        why("Practice games", modality.otb),
+      ]}
+    >
+      <div className="flex max-w-prose flex-col gap-3 leading-relaxed text-ink">
+        <p>{modality.physicalBoardAdvice}</p>
+        <p>{modality.otbCadence}</p>
+      </div>
+    </Block>
+  );
+}
+
+function Reading({ progress }: { progress: LibraryView["progress"] }) {
+  return (
+    <Block title="Your reading">
+      <ul className="divide-y divide-line border-y border-line">
+        {progress.map((entry) => (
+          <li
+            key={entry.resourceRefId}
+            className="flex items-baseline justify-between gap-4 py-3"
+          >
+            <span className="font-medium text-ink">
+              {entry.title ?? entry.resourceRefId}
+            </span>
+            <span className="shrink-0 text-sm tabular-nums text-graphite">
+              {[
+                entry.position?.chapter != null &&
+                  `Chapter ${entry.position.chapter}`,
+                entry.totalMinutes > 0 && `${entry.totalMinutes} min`,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Block>
   );
 }

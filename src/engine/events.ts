@@ -37,18 +37,3 @@ export function onStateChange(
     payload: { ...e.payload },
   }));
 }
-
-/**
- * The capped notification scheduler's core (§9 anti-nag guardrail): clamp a user-requested
- * reminder cadence to the config ceiling (`reminderCadenceCapPerDay`). Generic clamp; the
- * ceiling is the methodology number, so the cap can never be exceeded no matter what a client
- * asks for. Negative / non-finite requests floor to 0 (reminders off).
- */
-export function clampReminderCadence(
-  requestedPerDay: number,
-  config: MethodologyConfig,
-): number {
-  const cap = config.engagement.reminderCadenceCapPerDay.value;
-  if (!Number.isFinite(requestedPerDay) || requestedPerDay <= 0) return 0;
-  return Math.min(Math.floor(requestedPerDay), cap);
-}

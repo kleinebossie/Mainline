@@ -10,52 +10,45 @@ import {
   scoreCalibration,
   bandForRating,
   interfaceAffordancesFor,
-  rationaleFor,
   type BoardAffordances,
   type CalibrationEstimate,
   type CalibrationResponse,
   type CalibrationTrack,
   type MethodologyConfig,
   type NextCalibrationItem,
-  type RationaleEntry,
 } from "@/methodology";
 import { selectPuzzles } from "@/db/puzzles";
 import { getTargetFocus } from "@/server/constraints";
 import { expectedError } from "@/server/errors";
-import { resolveCalibrationSeedRating } from "@/lib/rating-snapshot";
-import { formatPrefsSchema } from "@/lib/constraints";
-
-
-
+import { linkedSeedRating } from "@/lib/rating-snapshot";
+import { formatPrefsSchema, type TargetFocus } from "@/lib/constraints";
 
 type Db = Pick<
   PrismaClient,
-  | "assessment"
-  | "chessProfileSnapshot"
-  | "lichessPuzzle"
-  | "constraintSet"
-  | "platformConnection"
+  "assessment" | "chessProfileSnapshot" | "lichessPuzzle" | "constraintSet"
 >;
 
 // Legacy single-track responses have no track and belong to the first configured track.
-const calibrationResponseSchema = z.object({
-  track: z.string().min(1).optional(),
+export const calibrationResponseSchema = z.object({
+  track: z.string().min(1).max(80).optional(),
   ratingShown: z.number().int(),
   correct: z.boolean(),
-  puzzleId: z.string().optional(),
+  puzzleId: z.string().max(40).optional(),
 });
 type StoredResponse = z.infer<typeof calibrationResponseSchema>;
 
-export interface GuestConnectionInfo {
-  platform: "lichess" | "chesscom";
-  externalUsername?: string;
-  ratings?: Record<string, { rating?: number; rd?: number; games?: number }>;
-}
+const MAX_STORED_RESPONSES = 100;
 
-const responsesSchema = z.array(calibrationResponseSchema);
+/** What the browser sends when there is no account to read from. */
+export const guestCalibrationSchema = z.object({
+  responses: z.array(calibrationResponseSchema).max(MAX_STORED_RESPONSES),
+  /** From a linked account. Null starts at the configured default. */
+  startRating: z.number().finite().min(100).max(4000).nullable(),
+});
+export type GuestCalibration = z.infer<typeof guestCalibrationSchema>;
 
 function parseResponses(stored: unknown): StoredResponse[] {
-  const r = responsesSchema.safeParse(stored);
+  const r = z.array(calibrationResponseSchema).safeParse(stored);
   return r.success ? r.data : [];
 }
 
@@ -73,12 +66,8 @@ async function resolveStartRating(
   db: Db,
   userId: string,
   cfg: MethodologyConfig,
-): Promise<{ startRating: number; hasConnectedAccount: boolean }> {
-  const [connections, snapshots, constraintRow] = await Promise.all([
-    db.platformConnection.findMany({
-      where: { userId, status: "active" },
-      select: { platform: true },
-    }),
+): Promise<number> {
+  const [snapshots, constraintRow] = await Promise.all([
     db.chessProfileSnapshot.findMany({
       where: { userId },
       orderBy: { capturedAt: "desc" },
@@ -90,25 +79,17 @@ async function resolveStartRating(
       select: { formatPrefs: true },
     }),
   ]);
+  const prefs = formatPrefsSchema.safeParse(constraintRow?.formatPrefs);
+  const latest = (platform: string) =>
+    snapshots.find((snapshot) => snapshot.platform === platform)?.ratings;
 
-  const hasConnectedAccount = connections.length > 0;
-  const lichessSnap = snapshots.find((s) => s.platform === "lichess");
-  const chesscomSnap = snapshots.find((s) => s.platform === "chesscom");
-
-  let primaryFormat: string | null = null;
-  const parsedPrefs = formatPrefsSchema.safeParse(constraintRow?.formatPrefs);
-  if (parsedPrefs.success && parsedPrefs.data.formats.length > 0) {
-    primaryFormat = parsedPrefs.data.formats[0] ?? null;
-  }
-
-  const startRating = resolveCalibrationSeedRating({
-    lichessRatings: lichessSnap?.ratings,
-    chesscomRatings: chesscomSnap?.ratings,
-    primaryFormat,
-    defaultStartRating: cfg.assessment.calibration.startRating.value,
-  });
-
-  return { startRating, hasConnectedAccount };
+  return (
+    linkedSeedRating({
+      lichessRatings: latest("lichess"),
+      chesscomRatings: latest("chesscom"),
+      primaryFormat: prefs.success ? (prefs.data.formats.at(-1) ?? null) : null,
+    }) ?? cfg.assessment.calibration.startRating.value
+  );
 }
 
 interface CalibrationTrackState {
@@ -124,21 +105,14 @@ interface CalibrationTrackState {
 
 export interface CalibrationState {
   completed: boolean;
-  locked?: boolean;
-  responseCount: number;
   maxItems: number;
-  timeBudgetMin: number;
-  next: NextCalibrationItem;
   estimate: CalibrationEstimate;
   trackCount: number;
-  activeTrackIndex: number;
+  /** Null when every track is complete. */
   activeTrack: CalibrationTrackState | null;
-  tracks: CalibrationTrackState[];
   activePuzzle: LichessPuzzle | null;
   affordances: BoardAffordances;
-  restrictionRationale: RationaleEntry | null;
 }
-
 
 function buildTrackStates(
   cfg: MethodologyConfig,
@@ -163,6 +137,61 @@ function buildTrackStates(
   });
 }
 
+/** The same position every time the page loads, until it is answered. */
+async function pickPuzzle(
+  db: Pick<PrismaClient, "lichessPuzzle">,
+  track: CalibrationTrackState,
+  answered: readonly StoredResponse[],
+  seed: string,
+): Promise<LichessPuzzle | null> {
+  const puzzles = await selectPuzzles(db, {
+    theme: track.theme,
+    ratingTarget: track.next.ratingTarget,
+    count: 10,
+    excludePuzzleIds: answered.flatMap((r) => (r.puzzleId ? [r.puzzleId] : [])),
+  });
+  let hash = 0;
+  for (const char of seed + track.id + track.next.itemNumber) {
+    hash = char.charCodeAt(0) + ((hash << 5) - hash);
+  }
+  return puzzles[Math.abs(hash) % puzzles.length] ?? null;
+}
+
+async function describeCalibration(
+  db: Pick<PrismaClient, "lichessPuzzle">,
+  cfg: MethodologyConfig,
+  input: {
+    responses: StoredResponse[];
+    startRating: number;
+    completed: boolean;
+    targetFocus: TargetFocus;
+    seed: string;
+  },
+): Promise<CalibrationState> {
+  const tracks = buildTrackStates(cfg, input.responses, input.startRating);
+  const primary = tracks[0]!;
+  const activeTrack = input.completed
+    ? null
+    : (tracks.find((track) => !track.completed) ?? null);
+  return {
+    completed: input.completed,
+    maxItems: cfg.assessment.calibration.maxItems.value,
+    estimate: primary.estimate,
+    trackCount: tracks.length,
+    activeTrack,
+    activePuzzle:
+      activeTrack &&
+      (await pickPuzzle(db, activeTrack, input.responses, input.seed)),
+    affordances: interfaceAffordancesFor(
+      {
+        band: bandForRating(input.startRating, cfg),
+        targetFocus: input.targetFocus,
+      },
+      cfg,
+    ),
+  };
+}
+
 export async function getCalibrationState(
   db: Db,
   userId: string,
@@ -170,122 +199,73 @@ export async function getCalibrationState(
   const row = await db.assessment.findUnique({ where: { userId } });
   // Existing assessments stay pinned to the methodology release that created them.
   const cfg = loadMethodology(row?.methodologyVersion ?? undefined);
-  const all = parseResponses(row?.calibrationResponses);
-  const { startRating, hasConnectedAccount } = await resolveStartRating(
-    db,
-    userId,
-    cfg,
-  );
-
-  const trackStates = buildTrackStates(cfg, all, startRating);
-  const primary = trackStates[0]!;
-  const activeTrackIndex = trackStates.findIndex((t) => !t.completed);
-  const activeTrack =
-    activeTrackIndex >= 0 ? trackStates[activeTrackIndex]! : null;
-
-  let activePuzzle: LichessPuzzle | null = null;
-  if (activeTrack && !activeTrack.completed && hasConnectedAccount) {
-    const excludePuzzleIds = all
-      .map((r) => r.puzzleId)
-      .filter((id): id is string => !!id);
-
-    const puzzles = await selectPuzzles(db, {
-      theme: activeTrack.theme,
-      ratingTarget: activeTrack.next.ratingTarget,
-      count: 10,
-      excludePuzzleIds,
-    });
-
-    if (puzzles.length > 0) {
-      // Stable selection prevents a new puzzle on every render.
-      const seedStr = userId + activeTrack.id + activeTrack.next.itemNumber;
-      let hash = 0;
-      for (let i = 0; i < seedStr.length; i++) {
-        hash = seedStr.charCodeAt(i) + ((hash << 5) - hash);
-      }
-      const idx = Math.abs(hash) % puzzles.length;
-      activePuzzle = puzzles[idx] ?? null;
-    }
-  }
-
-  const targetFocus = await getTargetFocus(db, userId);
-  const affordances = interfaceAffordancesFor(
-    { band: bandForRating(startRating, cfg), targetFocus },
-    cfg,
-  );
-  const restrictionRationale = affordances.restricted
-    ? rationaleFor(affordances.restrictionRationaleKey, cfg)
-    : null;
-
-  return {
+  const [startRating, targetFocus] = await Promise.all([
+    resolveStartRating(db, userId, cfg),
+    getTargetFocus(db, userId),
+  ]);
+  return describeCalibration(db, cfg, {
+    responses: parseResponses(row?.calibrationResponses),
+    startRating,
     completed: Boolean(row?.completedAt),
-    locked: !hasConnectedAccount,
-    responseCount: activeTrack?.responseCount ?? primary.responseCount,
-    maxItems: cfg.assessment.calibration.maxItems.value,
-    timeBudgetMin: cfg.assessment.calibration.timeBudgetMin.value,
-    next: activeTrack?.next ?? primary.next,
-    estimate: primary.estimate,
-    trackCount: trackStates.length,
-    activeTrackIndex,
-    activeTrack,
-    tracks: trackStates,
-    activePuzzle,
-    affordances,
-    restrictionRationale,
-  };
+    targetFocus,
+    seed: userId,
+  });
+}
+
+interface Answer {
+  ratingShown: number;
+  correct: boolean;
+  puzzleId?: string;
+}
+
+/** Add the answer to the active track, which the server picks and the client confirms. */
+function withAnswer(
+  cfg: MethodologyConfig,
+  previous: StoredResponse[],
+  startRating: number,
+  answer: Answer,
+): StoredResponse[] {
+  const active = buildTrackStates(cfg, previous, startRating).find(
+    (track) => !track.completed,
+  );
+  if (!active) return previous;
+  if (answer.ratingShown !== active.next.ratingTarget) {
+    throw expectedError.conflict(
+      "That calibration puzzle changed. Reload the calibration before submitting it.",
+    );
+  }
+  return [
+    ...previous,
+    {
+      track: active.id,
+      ratingShown: active.next.ratingTarget,
+      correct: answer.correct,
+      puzzleId: answer.puzzleId,
+    },
+  ];
 }
 
 /** Append to the server-selected active track and return the refreshed state. */
 export async function applyCalibrationResponse(
   db: Db,
   userId: string,
-  response: { ratingShown: number; correct: boolean; puzzleId?: string },
+  answer: Answer,
   now: Date,
 ): Promise<CalibrationState> {
   const row = await db.assessment.findUnique({ where: { userId } });
-  const cfg = loadMethodology(row?.methodologyVersion ?? undefined);
-
   if (row?.completedAt) return getCalibrationState(db, userId);
 
-  const prev = parseResponses(row?.calibrationResponses);
-  const { startRating, hasConnectedAccount } = await resolveStartRating(
-    db,
-    userId,
+  const cfg = loadMethodology(row?.methodologyVersion ?? undefined);
+  const startRating = await resolveStartRating(db, userId, cfg);
+  const all = withAnswer(
     cfg,
+    parseResponses(row?.calibrationResponses),
+    startRating,
+    answer,
   );
-
-  if (!hasConnectedAccount) {
-    throw expectedError.badRequest(
-      "Connect a chess account before completing calibration.",
-    );
-  }
-
-  const states = buildTrackStates(cfg, prev, startRating);
-  const active = states.find((t) => !t.completed) ?? null;
-
-  if (active && response.ratingShown !== active.next.ratingTarget) {
-    throw expectedError.conflict(
-      "That calibration puzzle changed. Reload the calibration before submitting it.",
-    );
-  }
-
-  const all =
-    active == null
-      ? prev
-      : [
-          ...prev,
-          {
-            track: active.id,
-            ratingShown: active.next.ratingTarget,
-            correct: response.correct,
-            puzzleId: response.puzzleId,
-          } satisfies StoredResponse,
-        ];
-
   const after = buildTrackStates(cfg, all, startRating);
-  const finished = after.every((t) => t.completed);
 
-  const completion = finished
+  const completion = after.every((t) => t.completed)
     ? {
         completedAt: now,
         tacticalRatingEstimate: after[0]!.estimate.tacticalRatingEstimate,
@@ -306,157 +286,51 @@ export async function applyCalibrationResponse(
       }
     : {};
 
-  const responsesJson = all as unknown as Prisma.InputJsonValue;
+  const data = {
+    calibrationResponses: all as unknown as Prisma.InputJsonValue,
+    methodologyVersion: cfg.version,
+    ...completion,
+  };
   await db.assessment.upsert({
     where: { userId },
-    create: {
-      userId,
-      calibrationResponses: responsesJson,
-      methodologyVersion: cfg.version,
-      ...completion,
-    },
-    update: {
-      calibrationResponses: responsesJson,
-      methodologyVersion: cfg.version,
-      ...completion,
-    },
+    create: { userId, ...data },
+    update: data,
   });
 
   return getCalibrationState(db, userId);
 }
 
-/** Pure deterministic calibration state resolution for guest sessions. */
+/** The same calibration for a visitor. The browser keeps the responses. */
 export async function getGuestCalibrationState(
   db: Pick<PrismaClient, "lichessPuzzle">,
-  storedResponses: StoredResponse[] = [],
-  guestConnections: GuestConnectionInfo[] = [],
-  primaryFormat?: string | null,
+  { responses, startRating }: GuestCalibration,
 ): Promise<CalibrationState & { guestResponses: StoredResponse[] }> {
   const cfg = loadMethodology();
-  const hasConnectedAccount = guestConnections.length > 0;
-
-  const lichessConn = guestConnections.find((c) => c.platform === "lichess");
-  const chesscomConn = guestConnections.find((c) => c.platform === "chesscom");
-
-  const startRating = resolveCalibrationSeedRating({
-    lichessRatings: lichessConn?.ratings,
-    chesscomRatings: chesscomConn?.ratings,
-    primaryFormat,
-    defaultStartRating: cfg.assessment.calibration.startRating.value,
-  });
-
-  const trackStates = buildTrackStates(cfg, storedResponses, startRating);
-  const primary = trackStates[0]!;
-  const activeTrackIndex = trackStates.findIndex((t) => !t.completed);
-  const activeTrack =
-    activeTrackIndex >= 0 ? trackStates[activeTrackIndex]! : null;
-
-  let activePuzzle: LichessPuzzle | null = null;
-  if (activeTrack && !activeTrack.completed && hasConnectedAccount) {
-    const excludePuzzleIds = storedResponses
-      .map((r) => r.puzzleId)
-      .filter((id): id is string => !!id);
-
-    const puzzles = await selectPuzzles(db, {
-      theme: activeTrack.theme,
-      ratingTarget: activeTrack.next.ratingTarget,
-      count: 10,
-      excludePuzzleIds,
-    });
-
-    if (puzzles.length > 0) {
-      const seedStr = "guest" + activeTrack.id + activeTrack.next.itemNumber;
-      let hash = 0;
-      for (let i = 0; i < seedStr.length; i++) {
-        hash = seedStr.charCodeAt(i) + ((hash << 5) - hash);
-      }
-      const idx = Math.abs(hash) % puzzles.length;
-      activePuzzle = puzzles[idx] ?? null;
-    }
-  }
-
-  const affordances = interfaceAffordancesFor(
-    { band: bandForRating(startRating, cfg), targetFocus: "online" },
-    cfg,
-  );
-  const restrictionRationale = affordances.restricted
-    ? rationaleFor(affordances.restrictionRationaleKey, cfg)
-    : null;
-
-  const isCompleted = trackStates.every((t) => t.completed);
-
+  const start = startRating ?? cfg.assessment.calibration.startRating.value;
   return {
-    completed: isCompleted,
-    locked: !hasConnectedAccount,
-    responseCount: activeTrack?.responseCount ?? primary.responseCount,
-    maxItems: cfg.assessment.calibration.maxItems.value,
-    timeBudgetMin: cfg.assessment.calibration.timeBudgetMin.value,
-    next: activeTrack?.next ?? primary.next,
-    estimate: primary.estimate,
-    trackCount: trackStates.length,
-    activeTrackIndex,
-    activeTrack,
-    tracks: trackStates,
-    activePuzzle,
-    affordances,
-    restrictionRationale,
-    guestResponses: storedResponses,
+    ...(await describeCalibration(db, cfg, {
+      responses,
+      startRating: start,
+      completed: buildTrackStates(cfg, responses, start).every(
+        (track) => track.completed,
+      ),
+      targetFocus: "online",
+      seed: "guest",
+    })),
+    guestResponses: responses,
   };
 }
 
-/** Record a calibration response for a guest session and return refreshed state. */
 export async function applyGuestCalibrationResponse(
   db: Pick<PrismaClient, "lichessPuzzle">,
-  input: {
-    ratingShown: number;
-    correct: boolean;
-    puzzleId?: string;
-    guestResponses?: StoredResponse[];
-    guestConnections?: GuestConnectionInfo[];
-    primaryFormat?: string | null;
-  },
+  guest: GuestCalibration,
+  answer: Answer,
 ): Promise<CalibrationState & { guestResponses: StoredResponse[] }> {
-  const prev = input.guestResponses ?? [];
   const cfg = loadMethodology();
-  const guestConnections = input.guestConnections ?? [];
-
-  if (guestConnections.length === 0) {
-    throw expectedError.badRequest(
-      "Connect a chess account before completing calibration.",
-    );
-  }
-
-  const lichessConn = guestConnections.find((c) => c.platform === "lichess");
-  const chesscomConn = guestConnections.find((c) => c.platform === "chesscom");
-
-  const startRating = resolveCalibrationSeedRating({
-    lichessRatings: lichessConn?.ratings,
-    chesscomRatings: chesscomConn?.ratings,
-    primaryFormat: input.primaryFormat,
-    defaultStartRating: cfg.assessment.calibration.startRating.value,
+  const start =
+    guest.startRating ?? cfg.assessment.calibration.startRating.value;
+  return getGuestCalibrationState(db, {
+    ...guest,
+    responses: withAnswer(cfg, guest.responses, start, answer),
   });
-
-  const states = buildTrackStates(cfg, prev, startRating);
-  const active = states.find((t) => !t.completed) ?? null;
-
-  const updatedResponses: StoredResponse[] =
-    active == null
-      ? prev
-      : [
-          ...prev,
-          {
-            track: active.id,
-            ratingShown: input.ratingShown,
-            correct: input.correct,
-            puzzleId: input.puzzleId,
-          },
-        ];
-
-  return getGuestCalibrationState(
-    db,
-    updatedResponses,
-    guestConnections,
-    input.primaryFormat,
-  );
 }
-

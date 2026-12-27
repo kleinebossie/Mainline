@@ -116,8 +116,7 @@ export function applySuccessBiasTiebreak(
   let i = 0;
   while (i < games.length) {
     const head = games[i]!;
-    const dayKey =
-      head.playedAtMs !== null ? utcDayKey(head.playedAtMs) : null;
+    const dayKey = head.playedAtMs !== null ? utcDayKey(head.playedAtMs) : null;
     const sameDay = (g: QueueGame): boolean => {
       if (g.playedAtMs === null) return dayKey === null;
       return dayKey !== null && utcDayKey(g.playedAtMs) === dayKey;

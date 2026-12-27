@@ -182,20 +182,9 @@ export function generateProgram(
       candidate.dimensionsTargeted.some((dimension) => focus.has(dimension)),
     )
     .map((candidate) => candidate.activityId);
-  const focusedCandidates =
-    focus.size === 0
-      ? candidates
-      : candidates.filter(
-          (candidate) =>
-            candidate.dimensionsTargeted.some((dimension) =>
-              focus.has(dimension),
-            ) ||
-            dueItemsForActivity(candidate.activityType, input.dueItems).length >
-              0,
-        );
-  const ordered = prioritizeDailyMix(
+  const mix = prioritizeDailyMix(
     {
-      candidates: focusedCandidates.length > 0 ? focusedCandidates : candidates,
+      candidates,
       dueItems: input.dueItems,
       preferences: {
         formats: input.constraints.formats,
@@ -208,6 +197,19 @@ export function generateProgram(
     },
     cfg,
   );
+
+  // The weekly focus and due reviews go first. The rest of the time still has other work,
+  // because one activity alone cannot fill a session.
+  const goesFirst = (candidate: (typeof mix)[number]) =>
+    candidate.dimensionsTargeted.some((dimension) => focus.has(dimension)) ||
+    dueItemsForActivity(candidate.activityType, input.dueItems).length > 0;
+  const ordered =
+    focus.size === 0
+      ? mix
+      : [
+          ...mix.filter(goesFirst),
+          ...mix.filter((candidate) => !goesFirst(candidate)),
+        ];
 
   // An analysis block without unreviewed scanned games cannot run, so it is never
   // served (locked product decision 11). The flag arrives as plain input; the
@@ -261,7 +263,15 @@ export function generateProgram(
         cfg,
       );
       if (unit != null && due.length > 0) {
-        divisible = { ...unit, maxUnits: due.length };
+        const cap =
+          c.activityType === "endgame_drill"
+            ? vol.maxEndgamesPerSession?.value
+            : undefined;
+        divisible = {
+          ...unit,
+          maxUnits: Math.min(due.length, cap ?? due.length),
+        };
+        return { ...c, divisible, limited: true };
       }
     } else if (c.track) {
       const unit = allocationUnitForActivity(
@@ -290,7 +300,14 @@ export function generateProgram(
     return divisible ? { ...c, divisible } : c;
   });
 
-  const packed = packToBudget(enriched, input.constraints.minutesPerDay);
+  const { minutesPerDay } = input.constraints;
+  const share = (part: { value: number } | undefined) =>
+    part && part.value * minutesPerDay;
+  const packed = packToBudget(enriched, minutesPerDay, {
+    limitedMinutes: share(vol.maxReviewShare),
+    maxItemMinutes: share(vol.maxActivityShare),
+    minItemMinutes: vol.minBlockMinutes?.value,
+  });
 
   const items = packed.map((p, index): ProgramItemDraft => {
     const candidate = p.item;
@@ -346,7 +363,8 @@ export function generateProgram(
           : [];
       params = {
         // A mixed block has no single theme, and naming one would give the pattern away.
-        theme: themes.length > 1 ? "mix" : (themes[0] ?? candidate.resourceTheme),
+        theme:
+          themes.length > 1 ? "mix" : (themes[0] ?? candidate.resourceTheme),
         ...(themes.length > 0 ? { themes } : {}),
         track: candidate.track,
         targetRating: target.ratingTarget,

@@ -33,15 +33,16 @@
     --focus: var(--evergreen);
 
     /* Board tokens */
-    --board-light: #E7ECE4;
-    --board-dark: #7B9B8A;
+    --board-light: #e7ece4;
+    --board-dark: #7b9b8a;
+    --board-mark: rgba(35, 48, 43, 0.32);
     --board-highlight: rgba(46, 107, 80, 0.26);
     --board-correct: rgba(46, 107, 80, 0.35);
     --board-mistake: rgba(168, 69, 47, 0.35);
 
     /* Evidence grade ramp (chess annotation grammar) */
     --grade-a: var(--evergreen);
-    --grade-b: 153 35% 42%;
+    --grade-b: 178 45% 27%;
     --grade-c: var(--amber);
     --grade-d: var(--clay);
 
@@ -93,11 +94,12 @@
     --focus: var(--evergreen);
 
     /* Board tokens (Dark) */
-    --board-light: #4A565C;
-    --board-dark: #273731;
+    --board-light: #a3b3aa;
+    --board-dark: #587565;
+    --board-mark: rgba(18, 26, 22, 0.42);
     --board-highlight: rgba(74, 155, 118, 0.35);
-    --board-correct: rgba(74, 155, 118, 0.40);
-    --board-mistake: rgba(224, 109, 83, 0.40);
+    --board-correct: rgba(74, 155, 118, 0.4);
+    --board-mistake: rgba(224, 109, 83, 0.4);
 
     /* Evidence grade ramp (Dark) */
     --grade-a: var(--evergreen);

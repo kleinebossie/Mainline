@@ -8,12 +8,15 @@ import { appRouter } from "@/server/routers/_app";
 import { captureOperationalEvent } from "@/server/observability";
 import { TRPC_MAX_BATCH_SIZE } from "@/lib/trpc-limits";
 
+// A first import downloads up to 100 games from Lichess at about 25 games a second.
+export const maxDuration = 60;
+
 const handler = (req: Request) =>
   fetchRequestHandler({
     endpoint: "/api/trpc",
     req,
     router: appRouter,
-    createContext: () => createTRPCContext(),
+    createContext: () => createTRPCContext(req),
     maxBatchSize: TRPC_MAX_BATCH_SIZE,
     onError({ error }) {
       if (error.code === "INTERNAL_SERVER_ERROR") {

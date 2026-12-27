@@ -51,10 +51,6 @@ export async function saveProgram(
   options: {
     preventStartedReplacement?: boolean;
     reuseExistingDate?: boolean;
-    afterSave?: (
-      tx: Prisma.TransactionClient,
-      programId: string,
-    ) => Promise<void>;
   } = {},
 ): Promise<{ programId: string; reusedStartedProgram: boolean }> {
   return db.$transaction(
@@ -151,7 +147,6 @@ export async function saveProgram(
           }),
         });
       }
-      await options.afterSave?.(tx, program.id);
       return { programId: program.id, reusedStartedProgram: false };
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },

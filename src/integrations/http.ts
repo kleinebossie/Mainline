@@ -23,6 +23,12 @@ export const DEFAULT_BACKOFF: BackoffPolicy = {
   totalTimeoutMs: 5_000,
 };
 
+/** Lichess streams about 25 games a second, so 100 games need more than the default. */
+export const GAME_EXPORT_POLICY: BackoffPolicy = {
+  ...DEFAULT_BACKOFF,
+  totalTimeoutMs: 20_000,
+};
+
 /**
  * The wait (ms) before retry attempt `n` (1-based): `base * 2^(n-1)`, capped. A
  * `Retry-After` header (seconds) from the server overrides the schedule when larger.

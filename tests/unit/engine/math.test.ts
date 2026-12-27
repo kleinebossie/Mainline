@@ -109,6 +109,37 @@ describe("packToBudget", () => {
     expect(packed[1]!.units).toBe(10);
     expect(total).toBeLessThanOrEqual(30);
   });
+
+  describe("limited items", () => {
+    const reviews = (id: string, perUnitMinutes: number, maxUnits: number) => ({
+      id,
+      estMinutes: 0,
+      divisible: { perUnitMinutes, maxUnits },
+      limited: true,
+    });
+    const puzzles = {
+      id: "puzzles",
+      estMinutes: 0,
+      divisible: { perUnitMinutes: 1, maxUnits: 15 },
+    };
+    const minutes = (packed: ReturnType<typeof packToBudget>) =>
+      packed.map((p) => p.allocatedMinutes);
+
+    it("share their limit and leave the rest to other work", () => {
+      const ordered = [reviews("a", 1, 100), reviews("b", 8, 1), puzzles];
+      expect(minutes(packToBudget(ordered, 20, { limitedMinutes: 10 }))).toEqual([10, 10]);
+    });
+
+    it("always start with one unit, even above the limit", () => {
+      const ordered = [reviews("a", 8, 2), puzzles];
+      expect(minutes(packToBudget(ordered, 10, { limitedMinutes: 5 }))).toEqual([8, 2]);
+    });
+
+    it("take back time that nothing else can use", () => {
+      const ordered = [reviews("a", 1, 100), puzzles];
+      expect(minutes(packToBudget(ordered, 40, { limitedMinutes: 10 }))).toEqual([25, 15]);
+    });
+  });
 });
 
 describe("glickoConfidenceInterval", () => {

@@ -84,6 +84,56 @@ describe("chessComAdapter (M1: Chess.com username link, §6.3)", () => {
     expect(Object.keys(profile.ratings)).toHaveLength(0);
   });
 
+  describe("incremental import", () => {
+    const month = (path: string) =>
+      `https://api.chess.com/pub/player/newbie/games/${path}`;
+    const game = (id: number, endTime: number) => ({
+      url: `https://www.chess.com/game/live/${id}`,
+      pgn: '[Event "x"]',
+      time_control: "600",
+      end_time: endTime / 1000,
+      white: { username: "newbie", rating: 900, result: "win" },
+      black: { username: "rival", rating: 950, result: "resigned" },
+    });
+    const connection = {
+      platform: "chesscom",
+      externalUsername: "newbie",
+    } as const;
+
+    it("skips finished months and keeps the newest games of a busy month", async () => {
+      const since = Date.UTC(2026, 5, 10);
+      const games = Array.from({ length: 150 }, (_, index) =>
+        game(index, since + index * 60_000),
+      );
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(
+          json(200, { archives: [month("2026/05"), month("2026/06")] }),
+        )
+        .mockResolvedValueOnce(json(200, { games }));
+      vi.stubGlobal("fetch", fetchMock);
+
+      const imported = await chessComAdapter.fetchGames(connection, since);
+
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(imported).toHaveLength(150);
+      expect(imported[0]?.externalGameId).toContain("149");
+    });
+
+    it("fails the import when a month cannot be read", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi
+          .fn()
+          .mockResolvedValueOnce(json(200, { archives: [month("2026/06")] }))
+          .mockResolvedValue(json(403, {})),
+      );
+      await expect(
+        chessComAdapter.fetchGames(connection, undefined),
+      ).rejects.toBeInstanceOf(PlatformError);
+    });
+  });
+
   it("imports games from monthly archives (M2)", async () => {
     const fetchMock = vi
       .fn()

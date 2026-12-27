@@ -20,10 +20,16 @@ import {
   type JobOwner,
 } from "@/server/jobs";
 import { captureOperationalEvent } from "@/server/observability";
-import { systemClock, type Clock } from "@/lib/clock";
+import { DAY_MS, systemClock, type Clock } from "@/lib/clock";
 import { lockUserProgramMutation } from "@/db/user-mutation-lock";
 
 type Db = PrismaClient;
+
+/**
+ * Lichess filters by creation time, and Chess.com serves cached archives. Without an overlap
+ * a game that was still in progress at the last sync would never be imported.
+ */
+const SYNC_OVERLAP_MS = 14 * DAY_MS;
 
 export interface ConnectionImportResult {
   platform: Platform;
@@ -156,7 +162,9 @@ export async function importConnection(
   // Fetch remote data before opening a database transaction. The transaction below
   // fences local effects against a reclaimed attempt or a concurrent manual import.
   const snapshot = await adapter.fetchProfile(ref);
-  const since = conn.lastSyncedAt ? conn.lastSyncedAt.getTime() : undefined;
+  const since = conn.lastSyncedAt
+    ? conn.lastSyncedAt.getTime() - SYNC_OVERLAP_MS
+    : undefined;
   const games = dedupeImportedGames(await adapter.fetchGames(ref, since));
   return db.$transaction(async (tx) => {
     await lockUserProgramMutation(tx, conn.userId);
@@ -183,17 +191,21 @@ export async function importConnection(
       };
     }
 
-    // Point-in-time ratings (Measurement seam time series).
-    await tx.chessProfileSnapshot.create({
-      data: {
-        userId: conn.userId,
-        platform,
-        capturedAt: new Date(snapshot.capturedAt),
-        ratings: snapshot.ratings as Prisma.InputJsonValue,
-        totalGames: snapshot.totalGames,
-        raw: snapshot.raw as Prisma.InputJsonValue,
-      },
-    });
+    // Point-in-time ratings (Measurement seam time series). An empty snapshot means the
+    // ratings call failed; saving it would reset every "latest rating" lookup.
+    const snapshotCaptured = Object.keys(snapshot.ratings).length > 0;
+    if (snapshotCaptured) {
+      await tx.chessProfileSnapshot.create({
+        data: {
+          userId: conn.userId,
+          platform,
+          capturedAt: new Date(snapshot.capturedAt),
+          ratings: snapshot.ratings as Prisma.InputJsonValue,
+          totalGames: snapshot.totalGames,
+          raw: snapshot.raw as Prisma.InputJsonValue,
+        },
+      });
+    }
 
     // Games are incremental from lastSyncedAt and idempotent by (userId, dedupeKey).
     const created = await tx.importedGame.createMany({
@@ -229,7 +241,7 @@ export async function importConnection(
 
     return {
       platform,
-      snapshotCaptured: true,
+      snapshotCaptured,
       fetched: games.length,
       imported: created.count,
     };

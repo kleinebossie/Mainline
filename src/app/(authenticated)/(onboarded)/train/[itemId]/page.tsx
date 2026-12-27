@@ -1,16 +1,14 @@
-import { PageShell } from "@/components/app-shell";
+import type { Metadata } from "next";
+
 import { TrainItem } from "@/app/train/[itemId]/train-item";
 
-interface TrainItemPageProps {
+export const metadata: Metadata = { title: "Training" };
+
+export default async function TrainItemPage({
+  params,
+}: {
   params: Promise<{ itemId: string }>;
-}
-
-export default async function TrainItemPage({ params }: TrainItemPageProps) {
+}) {
   const { itemId } = await params;
-
-  return (
-    <PageShell width="wide">
-      <TrainItem programItemId={itemId} />
-    </PageShell>
-  );
+  return <TrainItem key={itemId} programItemId={itemId} />;
 }

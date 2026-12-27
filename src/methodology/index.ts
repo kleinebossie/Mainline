@@ -26,7 +26,6 @@ export {
   // Program-engine seams (M6): Seams 1/3/4/5/7/8 pure reader functions.
   bandForRating,
   interpretGameFeatures,
-  confidenceFromSampleSize,
   mapWeaknessToActivities,
   interfaceAffordancesFor,
   // Seam 4 §4.2–4.4 (M14): book-study + 2D/3D-modality readers for the deliberately-external layer.
@@ -59,13 +58,8 @@ export {
   isStableBaseline,
   // Measurement seam (M8): per-band expectation copy for the transparency dashboard.
   expectationForBand,
-  // Seam 4 §4.1: structured game analysis protocol functions
   gameAnalysisProtocol,
-  filterEngineLines,
-  selectGamesForAnalysis,
-  detectTilt,
   gameSelectionRatioFor,
-  // Guided analysis queue (TEMP_ANALYSIS_QUEUE_PLAN §6.1): prompt-ladder readers.
   analysisReviewThresholds,
   analysisPromptRungFor,
   analysisPromptFor,
@@ -121,13 +115,6 @@ export {
   type PlateauResult,
   // Seam 4 §4.1: structured game analysis protocol types
   type CriticalMoment,
-  type FilteredLine,
-  type SRSPuzzle,
-  type SuggestedGame,
-  type TiltState,
-  type EngineLine,
-  type RecentGame,
-  type RecentResult,
 } from "@/methodology/provider";
 
 export type {

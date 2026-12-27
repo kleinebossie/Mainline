@@ -106,16 +106,34 @@ function mergeAdditive(
   return merged;
 }
 
+/** Lists replace as a whole, unless the delta asks to update entries by their key or id. */
+const MERGE_BY_KEY = "$mergeByKey";
+
+function mergeEntriesByKey(base: readonly unknown[], updates: unknown[]) {
+  const keyOf = (entry: unknown) =>
+    isRecord(entry) ? (entry.key ?? entry.id) : undefined;
+  const next = [...base];
+  for (const update of updates) {
+    const index = next.findIndex((entry) => keyOf(entry) === keyOf(update));
+    if (index < 0) next.push(update);
+    else next[index] = mergeReleaseDelta(next[index], update);
+  }
+  return next;
+}
+
 function mergeReleaseDelta(base: unknown, delta: unknown): unknown {
+  if (
+    Array.isArray(base) &&
+    isRecord(delta) &&
+    Array.isArray(delta[MERGE_BY_KEY])
+  ) {
+    return mergeEntriesByKey(base, delta[MERGE_BY_KEY]);
+  }
   if (!isRecord(base) || !isRecord(delta)) return delta;
 
   const merged: Record<string, unknown> = { ...base };
   for (const [key, value] of Object.entries(delta)) {
-    const current = merged[key];
-    merged[key] =
-      isRecord(current) && isRecord(value)
-        ? mergeReleaseDelta(current, value)
-        : value;
+    merged[key] = mergeReleaseDelta(merged[key], value);
   }
   return merged;
 }

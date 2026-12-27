@@ -199,5 +199,129 @@
         "note": "Prefers themes with a higher smoothed first-attempt miss rate."
       }
     }
+  },
+  "prioritization": {
+    "volume": {
+      "secondsPerReviewUnitByActivityType": {
+        "endgame_drill": {
+          "value": 480,
+          "grade": "C",
+          "tier": 1,
+          "citationKey": "stub_open_question",
+          "flag": "best-guess",
+          "note": "One curated endgame against the engine. Fifteen minutes per position left no room for tactics in a typical session."
+        }
+      },
+      "maxEndgamesPerSession": {
+        "value": 1,
+        "grade": "C",
+        "tier": 1,
+        "citationKey": "stub_open_question",
+        "flag": "best-guess",
+        "note": "Every curriculum position starts due. Introducing them one at a time keeps a new player's first sessions from being only endgames."
+      },
+      "maxReviewShare": {
+        "value": 0.5,
+        "grade": "C",
+        "tier": 2,
+        "citationKey": "rohrer2010",
+        "flag": "best-guess",
+        "note": "Reviews and drills share at most this part of the session while other training can fill the rest."
+      },
+      "maxActivityShare": {
+        "value": 0.5,
+        "grade": "C",
+        "tier": 1,
+        "citationKey": "southwick2026",
+        "flag": "best-guess",
+        "note": "No single activity takes more than half of a session while another one can use the time. Before this, a 20-minute session below 1600 was one rapid game and no practice."
+      },
+      "minBlockMinutes": {
+        "value": 5,
+        "grade": "C",
+        "tier": 1,
+        "citationKey": "stub_open_question",
+        "flag": "best-guess",
+        "note": "Shorter leftovers go to the blocks that are already planned. Due reviews may be shorter."
+      },
+      "dailyPuzzleDose": {
+        "value": 20,
+        "grade": "C",
+        "tier": 1,
+        "citationKey": "stub_open_question",
+        "flag": "best-guess",
+        "note": "Still a cap and not a target. It rises from 15 because games no longer fill the time that is left."
+      }
+    }
+  },
+  "rationale": {
+    "$mergeByKey": [
+      {
+        "key": "play_games",
+        "value": "Rated games show which mistakes you make under pressure, and the rest of your plan works on those. Playing alone is a slow way to improve: among 44,213 Chess.com players, an hour of deliberate practice went with about 3.6 times the rating gain of an hour of play. That is an association, not proof.",
+        "grade": "B",
+        "tier": 1,
+        "citationKey": "southwick2026"
+      },
+      {
+        "key": "analyse_own_games",
+        "value": "These are positions you really had. You look for a better move first and see the engine after, because recalling and trying before the answer helps learning in general. Nobody has measured the effect of this on chess.",
+        "grade": "C",
+        "tier": 2,
+        "citationKey": "roediger2006",
+        "flag": "best-guess",
+        "soften": true
+      }
+    ]
+  },
+  "evidenceLedger": {
+    "$mergeByKey": [
+      {
+        "key": "southwick2026",
+        "source": "Southwick, Harwell, Wright, Olsen & Ogles 2026, Psychological Science (N=44,213)",
+        "anchors": "Deliberate practice went with about 3.6 times the rating gain per hour of playing; more than 90% of player time went to games (observational)",
+        "grade": "B"
+      }
+    ]
+  },
+  "activities": {
+    "$mergeByKey": [
+      {
+        "id": "play_games",
+        "label": "Play a rated game"
+      },
+      {
+        "id": "themed_tactics",
+        "label": "Puzzles at your level"
+      },
+      {
+        "id": "spaced_review",
+        "label": "Puzzles you missed"
+      },
+      {
+        "id": "blunder_drill",
+        "label": "Mistakes from your games"
+      },
+      {
+        "id": "analyse_own_games",
+        "label": "Review your own games"
+      },
+      {
+        "id": "endgame_study",
+        "label": "Study an endgame"
+      },
+      {
+        "id": "endgame_drill",
+        "label": "Endgame against the engine"
+      },
+      {
+        "id": "calculation_drill",
+        "label": "Calculation"
+      },
+      {
+        "id": "book_study",
+        "label": "Study a book"
+      }
+    ]
   }
 }

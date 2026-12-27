@@ -1,13 +1,20 @@
+import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { auth } from "@/server/auth";
 import { PendingSubmitButton } from "@/components/pending-submit-button";
 import { buttonVariants } from "@/components/ui/button";
 import { ErrorNotice } from "@/components/ui/error-notice";
-import { Wordmark } from "@/components/app-shell";
+import { Wordmark } from "@/components/wordmark";
 import { beginSelectedBetaSignIn } from "@/app/signin/actions";
 import { prisma } from "@/db/client";
 import { getPostAuthDestination } from "@/server/onboarding";
+
+export const metadata: Metadata = {
+  title: "Sign in",
+  alternates: { canonical: "/signin" },
+};
 
 // Custom sign-in page (Auth.js `pages.signIn`). Lichess needs no secret, so it is
 // always offered; Google appears only when configured.
@@ -16,7 +23,7 @@ function signInErrorCopy(code: string | undefined) {
     return {
       heading: "Access denied",
       message:
-        "This account could not be signed in. Please try again or use another account.",
+        "This account could not sign in. Try again, or use another account.",
     };
   }
   if (code === "OAuthAccountNotLinked") {
@@ -29,8 +36,7 @@ function signInErrorCopy(code: string | undefined) {
   if (code === "Configuration") {
     return {
       heading: "Sign-in is temporarily unavailable",
-      message:
-        "Mainline's sign-in service is not configured correctly. Try again later.",
+      message: "Something is wrong on our side. Try again later.",
     };
   }
   if (code) {
@@ -63,13 +69,13 @@ export default async function SignInPage({
     <main className="flex min-h-screen items-center justify-center p-6">
       <div className="settle w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center gap-4 text-center">
-          <Wordmark className="text-base" />
+          <Wordmark href="/" />
           <h1 className="font-serif text-3xl font-semibold tracking-tight">
             Sign in
           </h1>
           <p className="text-graphite text-sm leading-relaxed">
-            Mainline is in open beta. Sign in with Lichess or Google. No
-            password is ever stored.
+            Keep your training on every device. What you did in this browser
+            moves to your account.
           </p>
         </div>
 
@@ -109,9 +115,13 @@ export default async function SignInPage({
             </div>
           </form>
 
-          <p className="text-graphite mt-5 border-t border-line/80 pt-4 text-center font-mono text-[0.7rem] leading-relaxed">
-            Connected game access is read-only. Your training data is exportable
-            and deletable at any time.
+          <p className="mt-5 border-t border-line pt-4 text-center text-sm leading-relaxed text-graphite">
+            <Link
+              href="/onboarding"
+              className="text-ink underline underline-offset-4"
+            >
+              Train without an account
+            </Link>
           </p>
         </div>
       </div>
