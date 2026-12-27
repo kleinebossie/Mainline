@@ -27,14 +27,14 @@ export default function HeroPuzzle() {
           {puzzle.phase === "mistake"
             ? "Not that one. Look for checks."
             : puzzle.phase === "solved"
-              ? "Smothered mate. The king has no square left."
+              ? "Smothered mate. Nowhere for the king to go."
               : puzzle.phase === "shown"
-                ? "A queen sacrifice, then smothered mate."
+                ? "Queen sacrifice, then smothered mate."
                 : "White to play. Mate in two."}
         </p>
         {puzzle.missed && !puzzle.settled ? (
           <Button variant="quiet" size="sm" onClick={puzzle.showSolution}>
-            Show me
+            Show solution
           </Button>
         ) : (
           <a

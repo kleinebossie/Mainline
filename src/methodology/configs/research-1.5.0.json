@@ -258,19 +258,95 @@
     "$mergeByKey": [
       {
         "key": "play_games",
-        "value": "Rated games show which mistakes you make under pressure, and the rest of your plan works on those. Playing alone is a slow way to improve: among 44,213 Chess.com players, an hour of deliberate practice went with about 3.6 times the rating gain of an hour of play. That is an association, not proof.",
+        "value": "Rated games reveal mistakes you make under pressure. Among 44,213 Chess.com players, an hour of deliberate practice went with about 3.6 times the rating gain of an hour of playing. That is an association, not proof of cause.",
         "grade": "B",
         "tier": 1,
         "citationKey": "southwick2026"
       },
       {
         "key": "analyse_own_games",
-        "value": "These are positions you really had. You look for a better move first and see the engine after, because recalling and trying before the answer helps learning in general. Nobody has measured the effect of this on chess.",
+        "value": "These are positions you actually reached. You look for a better move before seeing Stockfish, because trying before checking the answer helps general learning. Nobody has measured its effect in chess.",
         "grade": "C",
         "tier": 2,
         "citationKey": "roediger2006",
         "flag": "best-guess",
         "soften": true
+      },
+      {
+        "key": "anti_arrow_hover",
+        "value": "On a real board you cannot draw arrows or hover pieces. Hiding them makes you hold lines in your head. Whether that improves chess calculation or visualization has not been proven."
+      },
+      {
+        "key": "blunder_drill",
+        "value": "These are positions where you went wrong in your own games. Testing yourself on them over several days uses spacing and recall, which help memory in general. Whether this stops repeated mistakes in chess is not proven."
+      },
+      {
+        "key": "puzzle_difficulty",
+        "value": "Mainline aims for roughly 80 to 85% right, a starting point from general learning research: hard enough to make you think, easy enough that most attempts succeed. The best target for chess is not known."
+      },
+      {
+        "key": "redo_failed",
+        "value": "Missed puzzles come back over several days, then less often as you get them right. Spaced recall helps memory in general learning, though nobody has proved it builds lasting chess pattern recognition."
+      },
+      {
+        "key": "endgame_focus",
+        "value": "Playing out a few key endgames trains common winning and defensive ideas. Endgames matter more as your level rises, though how much these drills help is a best guess."
+      },
+      {
+        "key": "calculation_focus",
+        "value": "Harder puzzles ask you to work out the whole line before moving, to train depth. Aiming for roughly 50 to 60% right is our best guess for a tough set."
+      },
+      {
+        "key": "interleaving",
+        "value": "Mixed themes feel harder on purpose, because in a real game nobody announces the motif. Mixing topics helps in general learning, though its effect in chess is a best guess."
+      },
+      {
+        "key": "weekly_volume",
+        "value": "Short sessions across many days beat cramming in general learning. Mainline splits your week into shorter daily sessions based on that idea, though the best session length for chess is not known."
+      },
+      {
+        "key": "process_goal",
+        "value": "Today's goal is what you control: finishing these blocks, not your rating. Sport research favors process goals for performance and confidence, though that effect has not been measured in chess."
+      },
+      {
+        "key": "expectations",
+        "value": "Mainline cannot promise rating points. No training method is proven to raise chess ratings, and improvement varies wildly from player to player. The plan follows your results and shows the evidence behind every choice."
+      },
+      {
+        "key": "rating_noise",
+        "value": "A rating is a range, not a verdict. Mainline treats short-term swings as noise until your new rating range clears the old one."
+      },
+      {
+        "key": "recovery_prompt",
+        "value": "Missing a day does not erase your work. Habit research shows habits form slowly and single misses rarely derail them, so Mainline has no streak for you to lose. How that transfers to chess is not proven."
+      },
+      {
+        "key": "analysis_engine_delay",
+        "value": "Stockfish stays hidden until you try a move. Working out the position before checking the answer helps general learning. Its exact effect on later chess games is not established."
+      },
+      {
+        "key": "analysis_rpl_filter",
+        "value": "Mainline filters Stockfish's suggestions. Lines that only make sense far above your level rarely help, so game review focuses on mistakes closer to the decisions you faced. General learning supports this, though the exact chess cutoff is a model."
+      },
+      {
+        "key": "analysis_guess_tolerance",
+        "value": "You do not have to find Stockfish's exact top move. Any move that recovers most of what you lost counts, because practical chess often has more than one good answer. The exact cutoff is a best guess."
+      },
+      {
+        "key": "analysis_srs_puzzle",
+        "value": "Spaced review reliably helps memory in general learning. Mainline brings your own mistakes back on later days so you recall the fix, though the best timing and lasting chess effect are not proven."
+      },
+      {
+        "key": "book_active_recall",
+        "value": "Cover the page and pick a move before reading on. Testing yourself beats passive reading in general learning, though whether it transfers to later chess games is not proven."
+      },
+      {
+        "key": "book_difficulty_calibration",
+        "value": "Mainline aims for about a 15% miss rate, based on general learning research. Tell it how the exercises felt and it adjusts what comes next. The best target for chess books is not known."
+      },
+      {
+        "key": "book_woodpecker_cycle",
+        "value": "Solving the same set again in less time is meant to turn slow calculation into quick recognition. Each round takes about half as long as the one before. Whether this improves chess fluency or ratings is not proven."
       }
     ]
   },
@@ -304,7 +380,7 @@
       },
       {
         "id": "analyse_own_games",
-        "label": "Review your own games"
+        "label": "Review a recent game"
       },
       {
         "id": "endgame_study",
@@ -312,11 +388,11 @@
       },
       {
         "id": "endgame_drill",
-        "label": "Endgame against the engine"
+        "label": "Endgame against Stockfish"
       },
       {
         "id": "calculation_drill",
-        "label": "Calculation"
+        "label": "Calculation puzzles"
       },
       {
         "id": "book_study",

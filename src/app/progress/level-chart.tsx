@@ -15,7 +15,7 @@ export function LevelChart({ levels }: { levels: readonly number[] }) {
   if (latest === undefined) {
     return (
       <p className="leading-relaxed text-graphite">
-        Solve a few puzzles and your level shows up here.
+        Solve a few puzzles to see your level here.
       </p>
     );
   }
@@ -45,7 +45,7 @@ export function LevelChart({ levels }: { levels: readonly number[] }) {
         </span>
         {hover !== null
           ? `after ${point} ${point === 1 ? "puzzle" : "puzzles"}`
-          : "It moves with every new puzzle and sets how hard the next ones are."}
+          : "Moves with every new puzzle and sets how hard the next ones are."}
       </p>
       {solved >= 5 && (
         <svg

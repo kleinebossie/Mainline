@@ -97,7 +97,7 @@ async function ownedProgramItem(
       params: true,
     },
   });
-  if (!item) throw expectedError.notFound("That training block was not found.");
+  if (!item) throw expectedError.notFound("That block was not found.");
   return item;
 }
 
@@ -110,7 +110,7 @@ async function requireOwnedProgram(
     where: { id: programId, userId },
     select: { id: true },
   });
-  if (!program) throw expectedError.notFound("That program was not found.");
+  if (!program) throw expectedError.notFound("That session was not found.");
   return program;
 }
 
@@ -131,7 +131,7 @@ export async function submitTrainingFeedback(
   );
   if (input.frictionTags.some((tag) => !allowedFriction.has(tag))) {
     throw expectedError.badRequest(
-      "One or more friction choices were not accepted.",
+      "One or more feedback tags were not accepted.",
     );
   }
   const occurredAt = new Date(clock.now());
@@ -160,7 +160,7 @@ export async function submitTrainingFeedback(
     const programId = item?.programId ?? input.programId ?? null;
     if (input.programId && item && input.programId !== item.programId) {
       throw expectedError.badRequest(
-        "The selected program and training block do not match.",
+        "That session and block do not match.",
       );
     }
     if (!item && programId) await requireOwnedProgram(tx, userId, programId);
@@ -173,7 +173,7 @@ export async function submitTrainingFeedback(
     });
     if (recentCount >= TRAINING_FEEDBACK_DAILY_LIMIT) {
       throw expectedError.tooManyRequests(
-        "Training feedback is temporarily limited. Try again tomorrow.",
+        "You have reached the daily limit for training feedback. Try again tomorrow.",
       );
     }
 
@@ -299,7 +299,7 @@ export async function submitProductFeedback(
     });
     if (recentCount >= PRODUCT_FEEDBACK_DAILY_LIMIT) {
       throw expectedError.tooManyRequests(
-        "Product feedback is temporarily limited. Try again tomorrow.",
+        "You have reached the daily limit for feedback. Try again tomorrow.",
       );
     }
     const created = await tx.productFeedback.create({

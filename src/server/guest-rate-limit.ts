@@ -45,7 +45,7 @@ export function assertGuestAllowance(
   if (!ctx.clientAddress) return;
   if (!consumeGuestCall(ctx.clientAddress, kind, Date.now())) {
     throw expectedError.tooManyRequests(
-      "Too many requests from this network. Wait a few minutes, then try again.",
+      "Too many requests from this network. Wait a few minutes and try again.",
     );
   }
 }

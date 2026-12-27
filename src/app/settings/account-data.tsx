@@ -46,7 +46,7 @@ function GuestData() {
     <Section
       id="data"
       title="Your data"
-      description="Your training is stored in this browser and nowhere else. It is gone when you clear the browser's data."
+      description="Your training lives in this browser only. Clearing browser data erases it."
     >
       <div className="flex flex-wrap gap-3">
         <Button
@@ -69,8 +69,8 @@ function GuestData() {
             <DialogHeader>
               <DialogTitle>Start over?</DialogTitle>
               <DialogDescription>
-                This deletes your level, your results, and your games from this
-                browser. You cannot undo it.
+                This erases your level, results, and games from this browser.
+                You cannot undo this.
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
@@ -122,7 +122,7 @@ function StoredData() {
       title="Your data"
       description={
         <>
-          Mainline stores your games, your results, and your plans to train you.{" "}
+          Mainline stores your games, results, and sessions to train you.{" "}
           <Link
             href="/about#privacy"
             className="underline underline-offset-4 hover:text-ink"
@@ -229,8 +229,8 @@ function DeleteAccount() {
         <DialogHeader>
           <DialogTitle>Delete your account?</DialogTitle>
           <DialogDescription>
-            This erases your account, your games, and all your training. You
-            cannot undo it.
+            This permanently erases your account, games, and training history.
+            You cannot undo this.
           </DialogDescription>
         </DialogHeader>
         <Field id="confirm-delete" label="Type DELETE to confirm">

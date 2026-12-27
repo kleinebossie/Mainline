@@ -20,7 +20,7 @@ export function Settings() {
         {query.error ? (
           <ErrorNotice
             error={query.error}
-            heading="Your plan did not load"
+            heading="Plan did not load"
             message="Try again."
             onRetry={() => void query.refetch()}
             retrying={query.isFetching}
@@ -34,7 +34,7 @@ export function Settings() {
       <Section
         id="accounts"
         title="Chess accounts"
-        description="Mainline reads your public games and ratings. It never asks for a password."
+        description="Mainline reads your public games and ratings. No password needed."
       >
         <ConnectAccounts connections={connections} />
       </Section>

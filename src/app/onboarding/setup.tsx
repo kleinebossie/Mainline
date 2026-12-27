@@ -58,8 +58,8 @@ export function Setup() {
         {query.error ? (
           <ErrorNotice
             error={query.error}
-            heading="Setup did not load"
-            message="Mainline could not load your saved choices. Try again."
+            heading="Could not load setup"
+            message="Your saved choices did not load. Try again."
             onRetry={() => void query.refetch()}
             retrying={query.isFetching}
           />
@@ -117,8 +117,8 @@ function Questions({
   if (step === "formats") {
     return (
       <Question
-        title="What do you play?"
-        detail="Pick every time control you play often."
+        title="What time controls do you play?"
+        detail="Pick the ones you play regularly."
         back="time"
       >
         <div className="flex flex-col gap-2">
@@ -149,7 +149,7 @@ function Questions({
           <ErrorNotice
             error={error}
             heading="Not saved"
-            message="Your choices did not save. Try again."
+            message="Your choices were not saved. Try again."
           />
         )}
         <Button
@@ -165,8 +165,8 @@ function Questions({
 
   return (
     <Question
-      title="How much time do you have for chess on a normal day?"
-      detail="You can change this on any day."
+      title="How much time do you have on a normal day?"
+      detail="You can change this anytime."
     >
       <div className="flex flex-col gap-2">
         {TIME_CHOICES.map((choice) => (
@@ -205,12 +205,12 @@ function AccountQuestion() {
   return (
     <Question
       title="Where do you play online?"
-      detail="Mainline reads your public games and ratings to find what to train. It never asks for a password."
+      detail="Mainline reads your public games and ratings. No password needed."
       back="formats"
     >
       <ConnectAccounts connections={connections} />
       <Button size="lg" variant={linked ? "primary" : "quiet"} onClick={finish}>
-        {linked ? "Continue" : "Skip this"}
+        {linked ? "Continue" : "Skip for now"}
       </Button>
     </Question>
   );

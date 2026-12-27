@@ -87,18 +87,18 @@ export default function GameFinder({
       <div className="flex flex-col gap-4">
         <p className="leading-relaxed text-ink">
           {queue.length === 0
-            ? `${username} has no recent public games to read.`
+            ? `No recent public games found for ${username}.`
             : outcome === "clean"
-              ? `No big mistakes in the last ${queue.length} games of ${username}. That is rare.`
+              ? `No expensive mistakes in ${username}'s last ${queue.length} games. That is rare.`
               : "Stockfish could not read these games in this browser."}{" "}
-          Your plan can start from a short level check instead.
+          You can start with a short level check instead.
         </p>
         <div className="flex flex-wrap gap-2">
           <Link href="/onboarding" className={buttonVariants({ size: "lg" })}>
             Build my plan
           </Link>
           <Button variant="quiet" size="lg" onClick={onReset}>
-            Try another name
+            Try another username
           </Button>
         </div>
       </div>
@@ -108,12 +108,12 @@ export default function GameFinder({
   return (
     <div className="flex flex-col gap-3">
       <StatusMessage tone="loading">
-        Stockfish is reading game {index + 1} of {queue.length}
+        Stockfish is checking game {index + 1} of {queue.length}
       </StatusMessage>
       <p className="text-sm leading-relaxed text-graphite">
         {resultLabel(game.result)} against {game.opponent ?? "an opponent"}.
-        This runs on your device and takes up to a minute per game. The puzzle
-        is yours in the meantime.
+        This runs in your browser and takes up to a minute per game. Try the
+        puzzle while you wait.
       </p>
       <Button
         variant="quiet"

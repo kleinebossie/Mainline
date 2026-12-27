@@ -209,14 +209,14 @@ export function EndgameTrainer({
         <h1 className="font-serif text-2xl font-semibold text-ink">
           {score
             ? score.correct
-              ? "You did it"
+              ? "You got it"
               : "Not this time"
             : (position.label ?? "Endgame")}
         </h1>
         <p className="text-sm leading-relaxed text-graphite">
           {score
             ? score.reason
-            : `You play ${orientation}. ${objective === "win" ? "Win it: play on until checkmate." : "Hold the draw."}`}
+            : `Play ${orientation}. ${objective === "win" ? "Win to checkmate." : "Hold the draw."}`}
         </p>
         {!score && (
           <p className="text-sm text-graphite">
@@ -226,14 +226,14 @@ export function EndgameTrainer({
       </div>
 
       {engineFailed && (
-        <StatusMessage tone="error" heading="The engine did not answer">
+        <StatusMessage tone="error" heading="Stockfish stopped">
           <Button
             variant="outline"
             size="sm"
             className="mt-2"
             onClick={() => void reply(fen)}
           >
-            Ask again
+            Try again
           </Button>
         </StatusMessage>
       )}
@@ -245,7 +245,7 @@ export function EndgameTrainer({
           </Button>
           {!score.correct && (
             <Button variant="quiet" onClick={() => restart(position.fen)}>
-              Try this one again
+              Try again
             </Button>
           )}
         </div>

@@ -6,7 +6,7 @@ import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Check, MoreHorizontal } from "lucide-react";
 
-import { BookLogSheet } from "@/app/today/book-log-sheet";
+import { BookLogSheet, type BookLog } from "@/app/today/book-log-sheet";
 import {
   isClosedItem,
   itemSummary,
@@ -43,6 +43,8 @@ export interface TodayViewProps {
   error?: { cause: unknown; retry: () => void } | null;
   onAction: (item: TodayItem, action: BlockAction) => void;
   onChangeTime: (minutes: number) => Promise<boolean>;
+  /** Set for guests, whose reading is saved in the browser. */
+  onLogBook?: (item: TodayItem, log: BookLog) => void;
   /** Quiet notes between the start card and the list. */
   children?: ReactNode;
 }
@@ -54,11 +56,14 @@ export function TodayView({
   error,
   onAction,
   onChangeTime,
+  onLogBook,
   children,
 }: TodayViewProps) {
   const [timeOpen, setTimeOpen] = useState(false);
   const { items, honesty } = program;
   const next = items.find((item) => !isClosedItem(item)) ?? null;
+  const logBook = (item: TodayItem) =>
+    onLogBook && ((log: BookLog) => onLogBook(item, log));
 
   return (
     <div className="flex flex-col gap-8">
@@ -68,6 +73,7 @@ export function TodayView({
           next={next}
           busy={busyItemId === next.id}
           onDone={() => onAction(next, "done")}
+          onLogBook={logBook(next)}
         />
       ) : (
         <DoneCard items={items} />
@@ -76,8 +82,8 @@ export function TodayView({
       {error && (
         <ErrorNotice
           error={error.cause}
-          heading="That was not saved"
-          message="Your session has not changed. Try again."
+          heading="Not saved"
+          message="Nothing changed. Try again."
           onRetry={error.retry}
         />
       )}
@@ -93,6 +99,7 @@ export function TodayView({
               current={item === next}
               busy={busyItemId === item.id}
               onAction={(action) => onAction(item, action)}
+              onLogBook={logBook(item)}
             />
           ))}
         </ol>
@@ -134,11 +141,13 @@ function StartCard({
   next,
   busy,
   onDone,
+  onLogBook,
 }: {
   items: TodayItem[];
   next: TodayItem;
   busy: boolean;
   onDone: () => void;
+  onLogBook?: (log: BookLog) => void;
 }) {
   const closed = items.filter(isClosedItem).length;
   const left = items
@@ -174,6 +183,7 @@ function StartCard({
         label={closed > 0 ? "Continue" : "Start"}
         busy={busy}
         onDone={onDone}
+        onLogBook={onLogBook}
       />
     </section>
   );
@@ -184,16 +194,18 @@ function PrimaryAction({
   label,
   busy,
   onDone,
+  onLogBook,
 }: {
   item: TodayItem;
   label: string;
   busy: boolean;
   onDone: () => void;
+  onLogBook?: (log: BookLog) => void;
 }) {
   const wide = "w-full sm:w-auto sm:min-w-48";
   if (item.activityType === "book") {
     return (
-      <BookLogSheet item={item}>
+      <BookLogSheet item={item} onLog={onLogBook}>
         <Button size="lg" className={wide}>
           Log reading
         </Button>
@@ -244,9 +256,9 @@ function DoneCard({ items }: { items: TodayItem[] }) {
       </h2>
       <p className="leading-relaxed text-graphite">
         {done.length > 0
-          ? `${done.length} ${done.length === 1 ? "block" : "blocks"}, planned at ${minutesLabel(minutes)}. `
+          ? `${done.length} ${done.length === 1 ? "block" : "blocks"}, about ${minutesLabel(minutes)}. `
           : ""}
-        Your next session is ready tomorrow.
+        Next session is ready tomorrow.
       </p>
       <Link
         href="/progress"
@@ -255,7 +267,7 @@ function DoneCard({ items }: { items: TodayItem[] }) {
           "mt-3 self-start",
         )}
       >
-        See your progress
+        See progress
       </Link>
     </section>
   );
@@ -267,12 +279,14 @@ function BlockRow({
   current,
   busy,
   onAction,
+  onLogBook,
 }: {
   item: TodayItem;
   number: number;
   current: boolean;
   busy: boolean;
   onAction: (action: BlockAction) => void;
+  onLogBook?: (log: BookLog) => void;
 }) {
   const [whyOpen, setWhyOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
@@ -359,7 +373,7 @@ function BlockRow({
         onOpenChange={setWhyOpen}
         title={item.label}
         items={[
-          { ...item, title: "The reason" },
+          { ...item, title: "Why this block" },
           ...(fitExplanation
             ? [
                 {
@@ -376,7 +390,12 @@ function BlockRow({
         ]}
       />
       {item.activityType === "book" && (
-        <BookLogSheet item={item} open={logOpen} onOpenChange={setLogOpen} />
+        <BookLogSheet
+          item={item}
+          open={logOpen}
+          onOpenChange={setLogOpen}
+          onLog={onLogBook}
+        />
       )}
     </li>
   );
@@ -425,9 +444,9 @@ function TimeSheet({
           <SheetTitle>How long do you have?</SheetTitle>
           <SheetDescription>
             {started
-              ? "Finished blocks stay. The rest is planned again."
-              : "Your session is planned again to fit."}{" "}
-            This also becomes your usual time.
+              ? "Finished blocks stay. The rest is replanned to fit."
+              : "Today's session is replanned to fit."}{" "}
+            This also updates your daily default.
           </SheetDescription>
         </SheetHeader>
         <form
@@ -465,7 +484,7 @@ function TimeSheet({
           </label>
           {failed && (
             <p role="alert" className="text-sm text-clay">
-              Your session was not changed. Try again.
+              Could not update your session. Try again.
             </p>
           )}
           <Button type="submit" size="lg" disabled={!valid || saving}>

@@ -43,14 +43,14 @@ function AccountProgress() {
       <ErrorNotice
         error={summary.error}
         heading="Progress did not load"
-        message="Your training is safe. Try loading this page again."
+        message="Your data is safe. Try again."
         onRetry={() => void summary.refetch()}
         retrying={summary.isFetching}
       />
     );
   }
   if (!summary.data) {
-    return <StatusMessage tone="loading">Loading your progress…</StatusMessage>;
+    return <StatusMessage tone="loading">Loading progress…</StatusMessage>;
   }
 
   const data = summary.data;
@@ -116,7 +116,7 @@ function EvidenceNote({ evidence }: { evidence: Summary["evidence"] }) {
           ...evidence.ratingNoise,
         },
         {
-          title: "What we do not promise",
+          title: "What Mainline does not promise",
           rationaleText: evidence.expectations.text,
           ...evidence.expectations,
         },
@@ -130,7 +130,7 @@ function GuestProgress() {
   const [session, setSession] = useState<GuestSessionData | null>(null);
   useEffect(() => setSession(getGuestSession()), []);
   if (!session) {
-    return <StatusMessage tone="loading">Loading your progress…</StatusMessage>;
+    return <StatusMessage tone="loading">Loading progress…</StatusMessage>;
   }
 
   const since = Date.now() - GUEST_WINDOW_DAYS * DAY_MS;

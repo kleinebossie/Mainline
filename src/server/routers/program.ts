@@ -69,7 +69,7 @@ export const programRouter = router({
 
       if (!item || item.program.userId !== userId) {
         throw expectedError.notFound(
-          "This training block is no longer in your plan. Return to Today for the latest session.",
+          "This block is no longer in your session. Go back to Today for your current session.",
         );
       }
 
@@ -130,7 +130,7 @@ export const programRouter = router({
         }
       } else if (item.activityType !== "puzzle_theme") {
         throw expectedError.badRequest(
-          "This activity does not open in the board trainer. Return to Today to start it.",
+          "This block does not open on the board. Go back to Today to start it.",
         );
       } else {
         // Attempts from this block stay eligible here, so a reload rebuilds the same block.

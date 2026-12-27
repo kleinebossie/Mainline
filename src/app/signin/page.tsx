@@ -21,21 +21,21 @@ export const metadata: Metadata = {
 function signInErrorCopy(code: string | undefined) {
   if (code === "AccessDenied") {
     return {
-      heading: "Access denied",
+      heading: "Sign-in blocked",
       message:
         "This account could not sign in. Try again, or use another account.",
     };
   }
   if (code === "OAuthAccountNotLinked") {
     return {
-      heading: "Use the original sign-in method",
+      heading: "Use your original sign-in",
       message:
-        "This email already belongs to an account created with another provider. Sign in the same way you did before.",
+        "This email already belongs to an account from another sign-in method. Use the one you signed up with.",
     };
   }
   if (code === "Configuration") {
     return {
-      heading: "Sign-in is temporarily unavailable",
+      heading: "Sign-in is unavailable right now",
       message: "Something is wrong on our side. Try again later.",
     };
   }
@@ -43,7 +43,7 @@ function signInErrorCopy(code: string | undefined) {
     return {
       heading: "Sign-in did not finish",
       message:
-        "The provider did not complete sign-in. Your account is unchanged, so try again.",
+        "Sign-in was cancelled or timed out. Nothing in your account changed, so try again.",
     };
   }
   return null;
@@ -74,7 +74,7 @@ export default async function SignInPage({
             Sign in
           </h1>
           <p className="text-graphite text-sm leading-relaxed">
-            Keep your training on every device. What you did in this browser
+            Sync your training across devices. Anything you did in this browser
             moves to your account.
           </p>
         </div>

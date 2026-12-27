@@ -38,8 +38,8 @@ export function AnalysisDashboard() {
     return (
       <ErrorNotice
         error={loadError}
-        heading="Your games did not load"
-        message="Mainline could not load your games. Try again."
+        heading="Games did not load"
+        message="Could not load your games. Try again."
         onRetry={reload}
       />
     );
@@ -56,7 +56,7 @@ export function AnalysisDashboard() {
   if (games === null || hasAccount === null || (syncing && !games.length)) {
     return (
       <StatusMessage tone="loading">
-        {syncing ? "Getting your recent games…" : "Loading your games…"}
+        {syncing ? "Fetching recent games…" : "Loading games…"}
       </StatusMessage>
     );
   }
@@ -64,8 +64,8 @@ export function AnalysisDashboard() {
   const syncNotice = syncError != null && (
     <ErrorNotice
       error={Array.isArray(syncError) ? undefined : syncError}
-      heading="No new games"
-      message="The chess site did not send your games. The games below are unchanged."
+      heading="Could not fetch new games"
+      message="The chess site did not respond. Your existing games are unchanged."
       onRetry={sync}
       retrying={syncing}
     />
@@ -210,10 +210,10 @@ function ScanPrompt({
     <div className="flex flex-col gap-3 rounded-md border border-line bg-paper-raised p-4 sm:flex-row sm:items-center sm:justify-between">
       <p aria-live="polite" className="text-sm leading-relaxed text-ink">
         {running && progress
-          ? `Looking for mistakes in game ${Math.min(progress.done + progress.failed + 1, progress.total)} of ${progress.total}. Keep this page open.`
+          ? `Scanning game ${Math.min(progress.done + progress.failed + 1, progress.total)} of ${progress.total}. Keep this tab open.`
           : progress?.failed
-            ? `${progress.failed} of ${progress.total} games could not be scanned. The others are saved.`
-            : `${waiting.length} ${waiting.length === 1 ? "game has" : "games have"} not been scanned. Mainline plans your training around the mistakes it finds.`}
+            ? `${progress.failed} of ${progress.total} games could not be scanned. The rest are saved.`
+            : `${waiting.length} ${waiting.length === 1 ? "game not" : "games not"} scanned yet. Mainline needs scanned games to find your mistakes.`}
       </p>
       {!running && (
         <Button
@@ -223,8 +223,8 @@ function ScanPrompt({
           onClick={() => void start()}
         >
           {batch.length < waiting.length
-            ? `Scan the last ${batch.length}`
-            : `Scan ${batch.length === 1 ? "it" : `all ${batch.length}`}`}
+            ? `Scan last ${batch.length}`
+            : `Scan ${batch.length === 1 ? "game" : `all ${batch.length}`}`}
         </Button>
       )}
     </div>
@@ -248,8 +248,8 @@ function NoGames({
     <div className="flex max-w-md flex-col gap-5">
       <p className="leading-relaxed text-graphite">
         {hasAccount
-          ? "There are no games here yet. Check again after your next game, or add one yourself."
-          : "Connect the account you play on, and your recent games show up here."}
+          ? "No games yet. Check again after your next game, or add a PGN."
+          : "Connect your Lichess or Chess.com username to load your recent games."}
       </p>
       {hasAccount ? (
         <Button className="self-start" onClick={onSync} disabled={syncing}>
@@ -260,7 +260,7 @@ function NoGames({
       )}
       <Button variant="quiet" className="-ml-4 self-start" onClick={onImport}>
         <FileUp className="h-4 w-4" aria-hidden />
-        Add a game from a PGN file
+        Add a PGN file
       </Button>
     </div>
   );

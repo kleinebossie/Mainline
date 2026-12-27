@@ -30,7 +30,7 @@ export function ConnectAccounts({
       <ErrorNotice
         error={list.error}
         heading="Accounts did not load"
-        message="Mainline could not load your linked accounts. Try again."
+        message="Could not load your linked accounts. Try again."
         onRetry={() => void list.refetch()}
         retrying={list.isFetching}
       />
@@ -48,10 +48,7 @@ export function ConnectAccounts({
       ))}
       {disconnect.error && (
         <p role="alert" className="p-4 text-sm text-clay">
-          {errorMessage(
-            disconnect.error,
-            "The account is still linked. Try again.",
-          )}
+          {errorMessage(disconnect.error, "Could not disconnect. Try again.")}
         </p>
       )}
     </div>
@@ -159,7 +156,7 @@ function PlatformRow({
       </div>
       {account?.broken && !error && (
         <p className="text-sm text-clay">
-          The link to {account.username} stopped working. Connect it again.
+          Connection to {account.username} broke. Connect it again.
         </p>
       )}
       {error && (
@@ -168,7 +165,7 @@ function PlatformRow({
           role="alert"
           className="text-sm leading-relaxed text-clay"
         >
-          {errorMessage(error, "The account was not linked. Try again.")}
+          {errorMessage(error, "Could not connect account. Try again.")}
         </p>
       )}
     </form>

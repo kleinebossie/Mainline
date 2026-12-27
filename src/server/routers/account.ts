@@ -44,7 +44,7 @@ export const accountRouter = router({
       } catch (error) {
         if (error instanceof StaleDataUseNoticeError) {
           throw expectedError.conflict(
-            "The data-use notice changed. Review the current notice and try again.",
+            "The research notice changed. Read the updated notice and try again.",
             error,
           );
         }

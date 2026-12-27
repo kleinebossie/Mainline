@@ -10,7 +10,7 @@ import { loadMethodology } from "@/methodology";
 import { PLAN_LEVELS } from "@/server/public-plans";
 
 const DESCRIPTION =
-  "A free chess trainer that reads your Lichess or Chess.com games, finds the moves that cost you, and plans a short session for each day.";
+  "Free, open source chess training plan from your Lichess or Chess.com games. Finds the moves that cost you and builds a short daily session.";
 
 export const metadata: Metadata = {
   title: { absolute: "Mainline: a chess training plan from your own games" },
@@ -21,15 +21,15 @@ export const metadata: Metadata = {
 const STEPS = [
   {
     title: "Mainline reads your games",
-    body: "Give your username. Stockfish goes through your recent games on your own device and marks the moves that lost you the most.",
+    body: "Give your username. Stockfish checks your recent games in your browser, losses first, and marks the moves that cost you.",
   },
   {
-    title: "You get one session a day",
-    body: "Say how much time you have, from 10 minutes to an hour. Mainline fills it with puzzles at your level, endgames against the engine, and your own mistakes to solve again.",
+    title: "One short session a day",
+    body: "Pick 10 to 60 minutes a day. Mainline mixes puzzles at your level, endgames against Stockfish, game review, and rated games.",
   },
   {
     title: "The plan follows your results",
-    body: "What you miss comes back a few days later, then less often as you get it right. The level moves with your score.",
+    body: "Puzzles you miss come back on a later day, then less often as you get them right. Your level moves with your answers.",
   },
 ];
 
@@ -38,18 +38,18 @@ const CLAIMS = [
   {
     key: "cepeda2006",
     claim: "Practice spread over days sticks better than cramming.",
-    use: "So missed positions come back on later days.",
+    use: "Missed puzzles come back on later days, not all in one sitting.",
   },
   {
     key: "southwick2026",
     claim:
-      "An hour of practice went with about 3.6 times the rating gain of an hour of games.",
-    use: "So no session is only games. The study shows a link, not a cause.",
+      "An hour of deliberate practice went with about 3.6 times the rating gain of an hour of playing.",
+    use: "Games never take over half a session when something else fits. Observational data: an association, not a cause.",
   },
   {
     key: "stub_open_question",
     claim: "How many puzzles a day is best? Nobody knows.",
-    use: "So the number is our guess, and the app tells you that.",
+    use: "So the number is our best guess, and the app tells you so.",
     source: "No study found",
   },
 ];
@@ -58,27 +58,27 @@ const QUESTIONS = [
   {
     question: "Is Mainline free?",
     answer:
-      "Yes. There are no ads, no paid plan, and the source code is public under the AGPL license.",
+      "Yes. No ads, no paid plan, and the source code is public under AGPL-3.0.",
   },
   {
     question: "Do I need an account?",
     answer:
-      "No. Without one, your training stays in this browser. Sign in with Lichess or Google to keep it on every device.",
+      "No. Without one, your training is saved in this browser only. Sign in with Lichess or Google to sync across devices and drill mistakes from your reviewed games.",
   },
   {
     question: "Will my rating go up?",
     answer:
-      "Nobody can promise that. No study has shown that a specific kind of chess training causes rating gains. Mainline uses the best evidence there is and tells you how strong it is.",
+      "Nobody can promise that. No study has proven that a chess training method raises ratings. Mainline uses the best evidence available and shows how strong each claim is.",
   },
   {
     question: "Does it use AI?",
     answer:
-      "No chatbot and no language model. Stockfish reads the positions, and fixed rules that you can read in the source code plan the sessions.",
+      "No chatbot and no language model. Stockfish evaluates positions, and plain rules in the public source code plan your sessions.",
   },
   {
-    question: "What does Mainline see of my chess account?",
+    question: "What does Mainline see on Lichess or Chess.com?",
     answer:
-      "Only what is public: your games and ratings. It never asks for your Lichess or Chess.com password.",
+      "Only what is public: your games and ratings. It never asks for a password and cannot change anything on those sites.",
   },
 ];
 
@@ -141,8 +141,9 @@ export default function Home() {
               It tells you how sure it is
             </h2>
             <p className="mt-4 leading-relaxed text-graphite">
-              Most chess advice sounds certain. Most of it was never tested.
-              Every block in Mainline shows its source and a grade.
+              Most chess advice sounds certain, even when nobody has tested it.
+              Every block in Mainline has a “Why this?” with its source and a
+              grade.
             </p>
             <Link
               href="/about#methodology"

@@ -231,7 +231,7 @@ function withAnswer(
   if (!active) return previous;
   if (answer.ratingShown !== active.next.ratingTarget) {
     throw expectedError.conflict(
-      "That calibration puzzle changed. Reload the calibration before submitting it.",
+      "That level check puzzle changed. Reload the level check and try again.",
     );
   }
   return [

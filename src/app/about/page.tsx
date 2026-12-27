@@ -13,7 +13,7 @@ import {
 export const metadata: Metadata = {
   title: "About",
   description:
-    "What Mainline does, the research behind each part with a grade for how strong it is, and what it stores about you.",
+    "What Mainline does, the evidence and grade behind each training choice, and what it stores about you.",
   alternates: { canonical: "/about" },
 };
 
@@ -23,13 +23,13 @@ const CHOICES = [
   ["interleaving", "Puzzle themes are mixed"],
   ["puzzle_difficulty", "Most puzzles are ones you can solve"],
   ["calculation_focus", "Calculation puzzles are hard on purpose"],
-  ["analysis_engine_delay", "The engine waits until you have tried"],
-  ["analysis_guess_tolerance", "More than one move can be right"],
+  ["analysis_engine_delay", "The engine waits until you try"],
+  ["analysis_guess_tolerance", "More than one move can count"],
   ["analyse_own_games", "You review your own games"],
-  ["play_games", "Playing is only a part of the plan"],
-  ["endgame_focus", "A few endgames, played out"],
+  ["play_games", "Playing is only part of the plan"],
+  ["endgame_focus", "Endgames played out against Stockfish"],
   ["weekly_volume", "Short sessions on many days"],
-  ["rating_noise", "Small rating changes are noise"],
+  ["rating_noise", "Small rating swings are noise"],
 ] as const;
 
 const link = "text-ink underline underline-offset-4";
@@ -46,19 +46,19 @@ export default function AboutPage() {
           </h1>
           <div className="mt-6 flex flex-col gap-4 text-lg leading-relaxed text-graphite">
             <p>
-              There are thousands of puzzles, courses, and videos for chess. The
-              hard part is to decide what to do today. Mainline decides that for
-              you, from your games and your results.
+              Chess has no shortage of puzzles, courses, and videos. The hard
+              part is deciding what to work on today. Mainline makes that call
+              from your games and results.
             </p>
             <p className="text-ink">
               No training method has been proven to raise a chess rating. Strong
-              players train in certain ways, but that does not show that the
-              training made them strong. Mainline follows the best evidence
-              there is, and never promises you points.
+              players train in familiar ways, which does not prove the training
+              made them strong. Mainline uses the best evidence available and
+              never promises rating points.
             </p>
             <p>
-              You still play on Lichess or Chess.com. Mainline has no ads, no
-              leaderboards, no paid plan, and no language model.{" "}
+              You still play your rated games on Lichess or Chess.com. Mainline
+              has no ads, no leaderboards, no paid plan, and no language model.{" "}
               <a
                 href={REPO_URL}
                 target="_blank"
@@ -75,8 +75,7 @@ export default function AboutPage() {
         <section id="methodology" className="scroll-mt-20">
           <h2 className={heading}>The evidence</h2>
           <p className="mt-4 leading-relaxed text-graphite">
-            Each choice has a grade, and you can open it from every training
-            block with “Why this?”.
+            Every choice has a grade. Open it from any block with “Why this?”.
           </p>
           <dl className="mt-6 grid gap-4 sm:grid-cols-2">
             {Object.entries(GRADE_DETAILS).map(([grade, { detail }]) => (
@@ -135,8 +134,8 @@ export default function AboutPage() {
               <strong className="font-semibold text-ink">
                 Without an account
               </strong>
-              , your training stays in this browser. The server needs your
-              results to plan a session, but does not keep them.
+              , your training is saved in this browser only. The server needs
+              your results to plan a session, but does not keep them.
             </p>
             <p>
               <strong className="font-semibold text-ink">

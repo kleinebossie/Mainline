@@ -42,9 +42,9 @@ export const TIER_NOTE: Record<number, string> = {
 
 export const CONFIDENCE_NOTE: Record<string, string> = {
   insufficient: "Mainline does not have enough of your results yet.",
-  low: "It is based on players at your level, not on your own results yet.",
-  medium: "It is partly based on your own results.",
-  high: "It is based on your own results.",
+  low: "Based on players at your level, not your own results yet.",
+  medium: "Partly based on your own results.",
+  high: "Based on your own results.",
 };
 
 export function asEvidenceGrade(grade: string): EvidenceGrade {

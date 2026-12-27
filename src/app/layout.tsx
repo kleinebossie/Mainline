@@ -30,7 +30,7 @@ const plexMono = IBM_Plex_Mono({
 });
 
 const DESCRIPTION =
-  "A free chess training plan from your own games, with the evidence behind every choice.";
+  "A free chess training plan built from your own games, with the evidence behind every choice.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),

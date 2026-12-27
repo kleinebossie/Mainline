@@ -19,7 +19,7 @@ export function ProductFeedback() {
   if (isGuest) {
     return (
       <p className="text-sm leading-relaxed text-graphite">
-        Found a problem or have an idea?{" "}
+        Found a bug or have an idea?{" "}
         <a
           href={ISSUES_URL}
           target="_blank"
@@ -28,7 +28,7 @@ export function ProductFeedback() {
         >
           Open an issue on GitHub
         </a>
-        , or sign in to write to us from here.
+        , or sign in to send a note from here.
       </p>
     );
   }
@@ -62,7 +62,7 @@ function FeedbackForm() {
         });
       }}
     >
-      <Field id="feedback-category" label="What is it about?">
+      <Field id="feedback-category" label="What is this about?">
         <Select
           id="feedback-category"
           value={category}
@@ -70,10 +70,10 @@ function FeedbackForm() {
             setCategory(event.target.value as ProductFeedbackInput["category"])
           }
         >
-          <option value="bug">Something is broken</option>
+          <option value="bug">Bug</option>
           <option value="confusing">Something is confusing</option>
-          <option value="idea">An idea</option>
-          <option value="other">Something else</option>
+          <option value="idea">Idea</option>
+          <option value="other">Other</option>
         </Select>
       </Field>
       <Field id="feedback-message" label="Message">
@@ -92,7 +92,7 @@ function FeedbackForm() {
           onChange={(event) => setContactAllowed(event.target.checked)}
           className="h-5 w-5 accent-[hsl(var(--evergreen))]"
         />
-        You may reply to my email address
+        You can reply to my email
       </label>
       <div className="flex flex-wrap items-center gap-4">
         <Button type="submit" disabled={submit.isPending || !message.trim()}>

@@ -33,12 +33,12 @@ export function TrainItem({ programItemId }: { programItemId: string }) {
     <FocusShell title="Training">
       <div className="mx-auto w-full max-w-md py-8">
         {source.loading ? (
-          <StatusMessage tone="loading">Loading your block…</StatusMessage>
+          <StatusMessage tone="loading">Loading block…</StatusMessage>
         ) : (
           <ErrorNotice
             error={source.error}
-            heading="This block did not open"
-            message="It may belong to an earlier plan. Try again, or go back to Today."
+            heading="Block did not open"
+            message="It may belong to an earlier session. Try again, or go back to Today."
             onRetry={source.reload}
             secondaryAction={
               <Link
@@ -82,8 +82,8 @@ function LoadedBlock({
     setFinished(true);
   }, []);
 
-  const Trainer =
-    item.activityType === "endgame_drill" ? EndgameTrainer : PuzzleTrainer;
+  const isEndgame = item.activityType === "endgame_drill";
+  const Trainer = isEndgame ? EndgameTrainer : PuzzleTrainer;
 
   return (
     <FocusShell
@@ -101,7 +101,12 @@ function LoadedBlock({
       }
     >
       {finished ? (
-        <BlockComplete tally={tally} nextItem={nextItem} source={source} />
+        <BlockComplete
+          tally={tally}
+          isEndgame={isEndgame}
+          nextItem={nextItem}
+          source={source}
+        />
       ) : solvables.length === 0 ? (
         <EmptyBlock source={source} />
       ) : (
@@ -131,10 +136,10 @@ function EmptyBlock({ source }: { source: TrainingSource }) {
       <SaveNotice source={source} />
       <div className="flex flex-col gap-2">
         <h1 className="font-serif text-3xl font-semibold text-ink">
-          No positions left in this block
+          No positions left
         </h1>
         <p className="leading-relaxed text-graphite">
-          Skip it to move on. It does not count as training you did.
+          Skip this block to move on. It will not count as completed.
         </p>
       </div>
       <Button

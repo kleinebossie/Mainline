@@ -43,7 +43,7 @@ function useQueue(itemId: string) {
     const { program, activityEvents } = session;
     const item = program?.items.find(({ id }) => id === itemId);
     if (!program || !item) {
-      throw new Error("The block is not part of today's plan.");
+      throw new Error("That block is not in today's session.");
     }
     const reviewed = reviewedGuestGameIds(activityEvents);
     const { budgetMinutes } = item.params as { budgetMinutes?: unknown };
@@ -121,7 +121,7 @@ export function ReviewQueue({ itemId }: { itemId: string }) {
       if (next.finished && !next.closed) await close();
       setQueue(next);
     } catch (cause) {
-      setError(cause ?? new Error("The block did not load."));
+      setError(cause ?? new Error("Could not load this block."));
     } finally {
       busy.current = false;
     }
@@ -135,12 +135,12 @@ export function ReviewQueue({ itemId }: { itemId: string }) {
         {error != null ? (
           <ErrorNotice
             error={error}
-            heading="This block did not open"
-            message="It may belong to an earlier plan. Try again, or go back to Today."
+            heading="Block did not open"
+            message="It may belong to an earlier session. Try again, or go back to Today."
             onRetry={() => void start()}
           />
         ) : !queue ? (
-          <StatusMessage tone="loading">Choosing your next game…</StatusMessage>
+          <StatusMessage tone="loading">Picking your next game…</StatusMessage>
         ) : (
           <>
             <div className="flex flex-col gap-2">
@@ -150,7 +150,7 @@ export function ReviewQueue({ itemId }: { itemId: string }) {
                   : next
                     ? `${queue.completed} of ${queue.targetCount} games reviewed`
                     : queue.completed > 0
-                      ? "No other games to review"
+                      ? "No more games to review"
                       : "No games to review yet"}
               </h1>
               {!queue.finished && !next && (

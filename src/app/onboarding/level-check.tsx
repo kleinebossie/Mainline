@@ -100,13 +100,13 @@ export function LevelCheck() {
       {loaded.error ? (
         <ErrorNotice
           error={loaded.error}
-          heading="The level check did not load"
+          heading="Level check did not load"
           message="Try again, or skip it and start training."
           onRetry={() => void loaded.refetch()}
           retrying={loaded.isFetching}
         />
       ) : !state ? (
-        <StatusMessage tone="loading">Loading the first puzzle…</StatusMessage>
+        <StatusMessage tone="loading">Loading puzzle…</StatusMessage>
       ) : track && state.activePuzzle ? (
         <LevelPuzzle
           key={state.activePuzzle.puzzleId}
@@ -190,7 +190,7 @@ function LevelPuzzle({
         </h1>
         <p className="text-sm leading-relaxed text-graphite">
           {first
-            ? "Three puzzles set your starting level. You get one try at each, so take your time."
+            ? "Three puzzles set your starting level. One try each."
             : "Find the best move."}
         </p>
       </div>
@@ -207,13 +207,13 @@ function LevelResult({ state }: { state: State }) {
       <div className="flex flex-col gap-2">
         <h1 className="font-serif text-3xl font-semibold text-ink">
           {state.completed
-            ? `You start at about ${state.estimate.tacticalRatingEstimate}`
-            : "No puzzles are available right now"}
+            ? `Starting level: about ${state.estimate.tacticalRatingEstimate}`
+            : "No puzzles available right now"}
         </h1>
         <p className="leading-relaxed text-graphite">
           {state.completed
-            ? "Three puzzles only give a rough number. It moves with every new puzzle you solve or miss."
-            : "You can start training without the level check."}
+            ? "Three puzzles only give a rough start. Your level moves with every new puzzle."
+            : "You can skip the level check and start training."}
         </p>
       </div>
       <Link href="/today" className={buttonVariants({ size: "lg" })}>

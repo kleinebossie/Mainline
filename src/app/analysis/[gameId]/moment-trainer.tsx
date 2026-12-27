@@ -169,7 +169,7 @@ export function MomentTrainer({
   const takingBack = view.verdict?.kind === "mistake";
   const inGame = gameMove && reading && (
     <>
-      In the game, {gameMove.san} took your winning chances from{" "}
+      In the game, {gameMove.san} dropped your winning chances from{" "}
       {percent(reading.best.chances)} to {percent(gameMove.chances)}.
     </>
   );
@@ -191,29 +191,30 @@ export function MomentTrainer({
           {phase === "solved"
             ? `${last?.san} is better`
             : phase === "shown"
-              ? `The engine plays ${reading?.best.san}`
+              ? `Engine plays ${reading?.best.san}`
               : phase === "failed"
-                ? "This position could not be checked"
+                ? "Could not check position"
                 : last && phase === "solve"
                   ? `${last.san} is not enough`
                   : `Find a better move than ${played?.san ?? "yours"}`}
         </h1>
         <div className="text-sm leading-relaxed text-graphite">
           {phase === "reading" ? (
-            <StatusMessage tone="loading">Reading the position…</StatusMessage>
+            <StatusMessage tone="loading">Reading position…</StatusMessage>
           ) : phase === "checking" ? (
-            <StatusMessage tone="loading">Checking your move…</StatusMessage>
+            <StatusMessage tone="loading">Checking move…</StatusMessage>
           ) : phase === "failed" ? (
-            <p>The engine stopped. Try again, or skip this position.</p>
+            <p>Stockfish stopped. Try again, or skip.</p>
           ) : settled ? (
             <p>{inGame}</p>
           ) : last && reading ? (
             <p>
-              It takes your winning chances from {percent(reading.best.chances)}{" "}
-              to {percent(last.chances)}. Try another move.
+              That drops your winning chances from{" "}
+              {percent(reading.best.chances)} to {percent(last.chances)}. Try
+              again.
             </p>
           ) : (
-            <p>You are {side}. More than one move can be right.</p>
+            <p>You are {side}. More than one move can count.</p>
           )}
         </div>
       </div>
@@ -221,7 +222,7 @@ export function MomentTrainer({
       {settled && reading && (
         <table className="w-full text-sm">
           <caption className="pb-1 text-left text-graphite">
-            Best moves and your winning chances
+            Top moves and winning chances
           </caption>
           <tbody>
             {reading.topMoves.map((move) => (
@@ -255,7 +256,7 @@ export function MomentTrainer({
             Try again
           </Button>
           <Button variant="quiet" onClick={onNext}>
-            Skip this position
+            Skip position
           </Button>
         </div>
       ) : (
@@ -265,7 +266,7 @@ export function MomentTrainer({
             disabled={phase !== "solve"}
             onClick={showAnswer}
           >
-            Show the answer
+            Show answer
           </Button>
         )
       )}

@@ -60,7 +60,7 @@ export function PastSessions() {
       <ErrorNotice
         error={history.error}
         heading="Past sessions did not load"
-        message="Try loading them again."
+        message="Try again."
         onRetry={() => void history.refetch()}
         retrying={history.isFetching}
       />
@@ -69,7 +69,7 @@ export function PastSessions() {
   if (days.length === 0) return null;
 
   return (
-    <Section title="Sessions">
+    <Section title="Past sessions">
       <ul className="divide-y divide-line border-y border-line">
         {days.map((day) => {
           const done = day.items.filter((i) => i.status === "done").length;

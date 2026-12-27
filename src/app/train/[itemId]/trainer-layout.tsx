@@ -33,9 +33,9 @@ export function SaveNotice({
     <ErrorNotice
       error={saving.error}
       heading="Result not saved"
-      message="Your last result did not reach Mainline. Try again before you leave this page."
+      message="Your last result did not reach Mainline. Try again before leaving."
       onRetry={retrySave}
-      retryLabel="Try saving again"
+      retryLabel="Retry save"
     />
   );
 }

@@ -13,24 +13,24 @@ export function itemSummary(item: TodayItem): string {
   switch (item.activityType) {
     case "spaced_review":
       return item.reviewThemes.length > 0
-        ? `Puzzles you missed before: ${item.reviewThemes.join(", ")}`
-        : "Puzzles you missed before";
+        ? `Missed before: ${item.reviewThemes.join(", ")}`
+        : "Positions you missed in earlier sessions";
     case "blunder_drill":
-      return "Positions where you went wrong in your own games";
+      return "Positions where you went wrong in your games";
     case "endgame_drill":
-      return "Play a key endgame out against Stockfish";
+      return "Play out a key position against Stockfish";
     case "puzzle_theme":
       return item.params.track === "calculation"
-        ? "Harder puzzles. Work out the whole line before you move"
-        : "Puzzles near your level";
+        ? "Harder puzzles. Work out the full line before moving"
+        : "Mixed themes at your current level";
     case "analyse":
-      return "Go through a recent game and find the moves that decided it";
+      return "Find better moves in a recent game";
     case "book":
-      return "Read, then log what you covered";
+      return "Read a section, then log what you covered";
     case "play_game":
-      return "Play, then mark it done";
+      return "Play on Lichess or Chess.com, then mark done";
     default:
-      return "Do this away from Mainline, then mark it done";
+      return "Finish away from Mainline, then mark done";
   }
 }
 

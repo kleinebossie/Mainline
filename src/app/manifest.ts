@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Mainline",
     short_name: "Mainline",
-    description: "A chess training plan from your own games.",
+    description: "A free chess training plan from your own games.",
     start_url: "/today",
     scope: "/",
     display: "standalone",

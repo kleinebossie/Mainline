@@ -23,7 +23,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug, audience } = await readLevel(params);
   return {
     title: `Chess training plan for players ${audience}`,
-    description: `What to train if you are rated ${audience}: daily sessions of 20, 45, and 60 minutes, endgames, books, and the evidence behind each choice.`,
+    description: `Sample 20, 45, and 60 minute chess training sessions for players ${audience}, with endgames, books, and the evidence behind each block.`,
     alternates: { canonical: `/training-plan/${slug}` },
   };
 }
@@ -67,9 +67,9 @@ export default async function TrainingPlan({ params }: Props) {
             Chess training plan for players {level.audience}
           </h1>
           <p className="mt-4 text-lg leading-relaxed text-graphite">
-            This is a first day with Mainline at this level. It changes as soon
-            as the app has seen your games and your answers. The ratings are
-            online ratings, and the edges between levels are not sharp.
+            A starting session for this level. It adapts as soon as Mainline has
+            seen your games and answers. Online ratings vary by site, so treat
+            the edges loosely.
           </p>
         </header>
 
@@ -112,7 +112,7 @@ export default async function TrainingPlan({ params }: Props) {
         </section>
 
         <section className="flex flex-col gap-6">
-          <h2 className={heading}>Why these parts</h2>
+          <h2 className={heading}>Why these blocks</h2>
           {reasons.map(({ label, text, grade, source }) => (
             <div key={label} className="flex flex-col gap-2">
               <h3 className="font-serif text-xl font-semibold">{label}</h3>
@@ -126,7 +126,7 @@ export default async function TrainingPlan({ params }: Props) {
         </section>
 
         <section className="flex flex-col gap-4">
-          <h2 className={heading}>Endgames to win against the engine</h2>
+          <h2 className={heading}>Endgames to play out against Stockfish</h2>
           <ul className="list-disc pl-5 leading-relaxed">
             {endgames.map(({ id, label }) => (
               <li key={id}>{label}</li>

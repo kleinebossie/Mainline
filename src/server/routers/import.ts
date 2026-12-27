@@ -45,7 +45,7 @@ async function assertManualImportRequestBudget(
   } catch (error) {
     if (error instanceof ApiCallBudgetExceededError) {
       throw expectedError.tooManyRequests(
-        "Manual PGN checks and imports are limited each hour. Wait, then try again.",
+        "PGN checks and imports are limited each hour. Wait a bit and try again.",
         error,
       );
     }
@@ -127,13 +127,13 @@ export const importRouter = router({
       } catch (error) {
         if (error instanceof ManualGameQuotaExceededError) {
           throw expectedError.tooManyRequests(
-            `A manual game library can hold up to ${error.limit} games. Import a smaller batch if space remains.`,
+            `You can store up to ${error.limit} PGN games. Import a smaller batch if you have room.`,
             error,
           );
         }
         if (error instanceof ManualImportContentionError) {
           throw expectedError.tooManyRequests(
-            "Another manual import is still finishing. Wait, then try again.",
+            "Another PGN import is still running. Wait a moment and try again.",
             error,
           );
         }

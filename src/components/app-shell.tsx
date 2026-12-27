@@ -100,13 +100,11 @@ function BottomTabBar() {
 
 export function PageShell({
   children,
-  eyebrow,
   title,
   lede,
   width = "default",
 }: {
   children: ReactNode;
-  eyebrow?: string;
   title?: string;
   lede?: ReactNode;
   width?: "default" | "reading" | "wide";
@@ -130,9 +128,8 @@ export function PageShell({
           maxWidthClass,
         )}
       >
-        {(eyebrow || title || lede) && (
+        {(title || lede) && (
           <header className="settle mb-6 flex flex-col gap-2 sm:mb-8">
-            {eyebrow && <p className="eyebrow text-graphite">{eyebrow}</p>}
             {title && (
               <h1 className="font-serif text-3xl font-semibold leading-tight tracking-tight sm:text-4xl text-ink">
                 {title}

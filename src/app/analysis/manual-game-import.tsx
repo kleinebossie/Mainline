@@ -142,7 +142,7 @@ export function ManualGameImport({
     if (!file) return;
     if (file.size > MANUAL_PGN_MAX_BATCH_BYTES) {
       setFileError(
-        `That file is larger than ${MANUAL_PGN_MAX_BATCH_BYTES / 1024} KB. Split it into smaller files.`,
+        `File is over ${MANUAL_PGN_MAX_BATCH_BYTES / 1024} KB. Split it into smaller files.`,
       );
       return;
     }
@@ -151,7 +151,7 @@ export function ManualGameImport({
       reset(content);
       preview.mutate(content);
     } catch {
-      setFileError("That file could not be read. Try another one.");
+      setFileError("Could not read that file. Try another one.");
     }
   }
 
@@ -170,7 +170,7 @@ export function ManualGameImport({
         <SheetHeader>
           <SheetTitle>Add games</SheetTitle>
           <SheetDescription>
-            Paste a PGN or open a file with up to {MANUAL_PGN_MAX_GAMES} games.
+            Paste a PGN or open a file (up to {MANUAL_PGN_MAX_GAMES} games).
           </SheetDescription>
         </SheetHeader>
         <div className="flex flex-col gap-4 pt-5">
@@ -239,8 +239,8 @@ export function ManualGameImport({
               {rejected > 0 && (
                 <p className="text-sm text-graphite">
                   {rejected === 1
-                    ? "1 game is left out because it is not a complete standard game."
-                    : `${rejected} games are left out because they are not complete standard games.`}
+                    ? "1 game skipped (incomplete or non-standard)."
+                    : `${rejected} games skipped (incomplete or non-standard).`}
                 </p>
               )}
               <Button
@@ -276,8 +276,8 @@ export function ManualGameImport({
           {failed && (
             <ErrorNotice
               error={failed.error}
-              heading="That did not work"
-              message="The games were not added. Try again."
+              heading="Could not add games"
+              message="Try again."
             />
           )}
         </div>

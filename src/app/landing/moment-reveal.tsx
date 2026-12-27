@@ -56,7 +56,7 @@ export default function MomentReveal({
             href={`/analysis/${encodeURIComponent(game.id)}`}
             className={buttonVariants({ variant: "outline", size: "lg" })}
           >
-            Replay all {count} from this game
+            Replay all {count} positions from this game
           </Link>
         )}
       </MomentTrainer>

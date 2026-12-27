@@ -67,8 +67,8 @@ export function GameReview({
         {state.status === "error" ? (
           <ErrorNotice
             error={state.error}
-            heading="This game did not open"
-            message="Try again, or choose another game."
+            heading="Game did not open"
+            message="Try again, or pick another game."
             onRetry={source.retry}
             secondaryAction={
               <Link
@@ -82,8 +82,8 @@ export function GameReview({
         ) : (
           <StatusMessage tone="loading">
             {state.status === "scanning"
-              ? "Stockfish is reading your game. This takes up to a minute…"
-              : "Loading the game…"}
+              ? "Stockfish is scanning this game. Allow up to a minute…"
+              : "Loading game…"}
           </StatusMessage>
         )}
       </div>
@@ -150,7 +150,7 @@ function LoadedReview({
         !finished && (
           <>
             <WhyButton
-              title="Why review it this way"
+              title="Why review this way?"
               items={
                 moment
                   ? [why.engineDelay, why.tolerance, why.filter, why.schedule]
@@ -328,7 +328,7 @@ function ReviewDone({
       setSaved(await save(payload));
       clearReviewProgress(gameId);
     } catch (cause) {
-      setError(cause ?? new Error("The review was not saved."));
+      setError(cause ?? new Error("Game review was not saved."));
     }
     setSaving(false);
   }
@@ -352,19 +352,16 @@ function ReviewDone({
           message="Your answers are still in this browser. Try again."
           onRetry={() => void send()}
           retrying={saving}
-          retryLabel="Try saving again"
+          retryLabel="Retry save"
         />
       )}
       <div className="flex flex-col gap-2">
         <h1 className="font-serif text-3xl font-semibold text-ink">
-          {positions === 0 ? "No big mistakes in this game" : "Review done"}
+          {positions === 0 ? "No big mistakes found" : "Game review done"}
         </h1>
         <div className="flex flex-col gap-2 leading-relaxed text-graphite">
           {positions === 0 ? (
-            <p>
-              None of your moves cost enough to be worth replaying at your
-              level.
-            </p>
+            <p>None of your moves cost enough to replay at your level.</p>
           ) : (
             <p>
               You found a better move in {found} of {positions}{" "}
@@ -374,8 +371,8 @@ function ReviewDone({
           {scheduled > 0 && (
             <p>
               {scheduled === 1
-                ? "The position comes back as practice in a later session."
-                : `The ${scheduled} positions come back as practice in later sessions.`}
+                ? "This position will come back in a later session."
+                : `These ${scheduled} positions will come back in later sessions.`}
             </p>
           )}
           {isGuest && positions > 0 && (
@@ -386,7 +383,7 @@ function ReviewDone({
               >
                 Sign in
               </Link>{" "}
-              to get positions like these back as practice.
+              to drill positions like these in later sessions.
             </p>
           )}
         </div>

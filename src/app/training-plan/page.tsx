@@ -5,9 +5,9 @@ import { PublicShell } from "@/components/public-shell";
 import { PLAN_LEVELS, publicPlan } from "@/server/public-plans";
 
 export const metadata: Metadata = {
-  title: "Chess training plans for every rating",
+  title: "Chess training plans by rating",
   description:
-    "What to train at your rating, from under 800 to above 2200. Daily sessions of 20, 45, and 60 minutes with the evidence behind each part.",
+    "Sample daily chess training plans from under 800 to above 2200: 20, 45, and 60 minute sessions with the evidence behind each block.",
   alternates: { canonical: "/training-plan" },
 };
 
@@ -19,8 +19,8 @@ export default function TrainingPlans() {
           Chess training plans by rating
         </h1>
         <p className="mt-4 text-lg leading-relaxed text-graphite">
-          What a day of training looks like at each level. These are the
-          sessions Mainline gives a new player before it has seen their games.
+          What a first session looks like at each level, before Mainline has
+          seen your games or results.
         </p>
         <ul className="mt-10 divide-y divide-line border-y border-line">
           {PLAN_LEVELS.map((level) => {

@@ -34,7 +34,7 @@ export function Library() {
     return (
       <ErrorNotice
         error={library.error}
-        heading="The library did not load"
+        heading="Library did not load"
         message="Try again."
         onRetry={() => void library.refetch()}
         retrying={library.isFetching}
@@ -173,23 +173,23 @@ function Protocol({
       <ol className="flex max-w-prose list-decimal flex-col gap-3 pl-5 leading-relaxed text-ink marker:text-graphite">
         <li>
           Set up the position and cover the answer. Think for up to{" "}
-          {activeRecall.timeLimitMin} minutes, choose a move, then read on.
+          {activeRecall.timeLimitMin} minutes, pick a move, then check.
         </li>
         <li>
-          Aim to get about {calibration.targetPct}% right. Below{" "}
-          {calibration.lowerPct}% the book is too hard for now. Above{" "}
-          {calibration.upperPct}% it is too easy.
+          Aim for about {calibration.targetPct}% right. Below{" "}
+          {calibration.lowerPct}% is too hard for now; above{" "}
+          {calibration.upperPct}% is too easy.
         </li>
-        <li>Stop when the time for the block is over, and log the chapter.</li>
+        <li>Stop when the block ends and log your chapter.</li>
         {cycles.length > 0 && (
           <li>
-            For a tactics book, solve the same set at least{" "}
-            {recommendedMinCycles} times. Wait{" "}
-            {cycles
-              .map(({ intervalDays }) => intervalDays)
-              .filter((days) => days > 0)
-              .join(", then ")}{" "}
-            days between rounds.
+            For a tactics book, repeat the same set at least{" "}
+            {recommendedMinCycles} times. Take about half as long for each new
+            round:{" "}
+            {[...new Set(cycles.map(({ intervalDays }) => intervalDays))].join(
+              ", then ",
+            )}{" "}
+            days.
           </li>
         )}
       </ol>

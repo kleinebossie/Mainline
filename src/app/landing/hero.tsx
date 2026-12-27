@@ -85,9 +85,9 @@ function Hero() {
           Your next chess lesson is in the game you just lost.
         </h1>
         <p className="max-w-xl text-lg leading-relaxed text-graphite">
-          Mainline reads your games, finds the moves that cost you, and turns
-          them into a short training session for each day. Free, open source,
-          and honest about what the research says.
+          Stockfish checks your recent games in your browser and pulls out a
+          move that cost you. From there, Mainline plans one short session a
+          day. Free and open source.
         </p>
         {loaded ? (
           <GameFinder {...loaded} onFound={onFound} onReset={onReset} />
@@ -138,7 +138,7 @@ function UsernameForm({ onLoaded }: { onLoaded: (loaded: Loaded) => void }) {
         ),
       });
     } catch (cause) {
-      setError(cause ?? new Error("The games did not load."));
+      setError(cause ?? new Error("Could not load your games."));
       setBusy(false);
     }
   }
@@ -206,11 +206,11 @@ function UsernameForm({ onLoaded }: { onLoaded: (loaded: Loaded) => void }) {
           role="alert"
           className="text-sm leading-relaxed text-clay"
         >
-          {errorMessage(error, "Your games did not load. Try again.")}
+          {errorMessage(error, "Could not load your games. Try again.")}
         </p>
       )}
       <p className="text-sm text-graphite">
-        No account needed. Or{" "}
+        No account or password needed. Or{" "}
         <Link
           href="/onboarding"
           className="text-ink underline underline-offset-4"

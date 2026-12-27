@@ -123,7 +123,7 @@ export function PuzzleTrainer({
           {phase === "solved"
             ? "Solved"
             : phase === "shown"
-              ? "That was the solution"
+              ? "Solution shown"
               : phase === "mistake"
                 ? "Not that move"
                 : `${side} to move`}
@@ -136,9 +136,9 @@ export function PuzzleTrainer({
             : missed
               ? `${hint.copy}${hint.includeMotifNames && themes ? ` Look for: ${themes}.` : ""}`
               : position.kind === "blunder_drill"
-                ? "This is from one of your games. Find the move you missed."
+                ? "From your game. Find the better move."
                 : redo
-                  ? "You missed this one earlier. Try it again."
+                  ? "Missed earlier. Try again."
                   : "Find the best move."}
         </p>
       </div>
@@ -146,8 +146,7 @@ export function PuzzleTrainer({
       {settled && timeUp && !isLast ? (
         <div className="flex flex-col gap-2">
           <p className="text-sm text-graphite">
-            The {Math.round(block.item.estMinutes ?? 0)} minutes for this block
-            are over.
+            {Math.round(block.item.estMinutes ?? 0)} min up.
           </p>
           <Button size="lg" onClick={finish} autoFocus>
             Finish block

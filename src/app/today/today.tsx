@@ -52,8 +52,8 @@ function GuestToday() {
     return error && !building ? (
       <ErrorNotice
         error={error}
-        heading="Today is not ready"
-        message="Mainline could not plan your session. Try again."
+        heading="Could not plan today's session"
+        message="Try again."
         onRetry={() => void build()}
       />
     ) : (
@@ -78,6 +78,15 @@ function GuestToday() {
         }
         refresh();
       }}
+      onLogBook={(item, log) => {
+        recordGuestActivityEvent({
+          type: "book_session",
+          programItemId: item.id,
+          payload: { ...log },
+        });
+        updateGuestProgramItemStatus(item.id, "done");
+        refresh();
+      }}
       onChangeTime={(minutesPerDay) => {
         saveGuestConstraints({
           ...(getGuestSession().constraints ?? DEFAULT_GUEST_CONSTRAINTS),
@@ -87,12 +96,12 @@ function GuestToday() {
       }}
     >
       <p className="text-sm leading-relaxed text-graphite">
-        Your training is saved in this browser only.{" "}
+        Saved in this browser only.{" "}
         <Link
           href="/signin"
           className="text-evergreen-bright underline underline-offset-4"
         >
-          Sign in to keep it
+          Sign in to sync across devices
         </Link>
       </p>
     </TodayView>
@@ -178,8 +187,8 @@ function AccountToday() {
     return (
       <ErrorNotice
         error={today.error}
-        heading="Today did not load"
-        message="Your session is safe. Try loading it again."
+        heading="Today's session did not load"
+        message="Your data is safe. Try again."
         onRetry={() => void today.refetch()}
         retrying={today.isFetching}
       />
@@ -189,8 +198,8 @@ function AccountToday() {
     return generate.error ? (
       <ErrorNotice
         error={generate.error}
-        heading="Today is not ready"
-        message="Mainline could not plan your session. Try again."
+        heading="Could not plan today's session"
+        message="Try again."
         onRetry={() => buildSession()}
         retrying={generate.isPending}
       />
@@ -258,8 +267,7 @@ function FreshGameNote({ items }: { items: TodayItem[] }) {
   if (!waiting || !freshness.data?.hasFreshUnreviewed) return null;
   return (
     <p className="text-sm leading-relaxed text-graphite">
-      You played recently. Review that game while you still remember what you
-      were thinking.
+      You played recently. Review that game while your thoughts are still fresh.
     </p>
   );
 }

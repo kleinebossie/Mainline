@@ -56,7 +56,7 @@ export function WhySheet({
         <SheetHeader>
           <SheetTitle>{title}</SheetTitle>
           <SheetDescription className="sr-only">
-            The reason and the evidence behind it
+            The reason and evidence behind this choice
           </SheetDescription>
         </SheetHeader>
         <div className="divide-y divide-line">
@@ -88,7 +88,7 @@ function WhyItem({ item, titled }: { item: Rationale; titled: boolean }) {
       <p className="text-sm leading-relaxed text-graphite">
         {grade.detail} {TIER_NOTE[item.evidenceTier]}
         {item.soften &&
-          " Treat this as a starting point, not a proven prescription."}
+          " Treat this as a starting point, not a proven rule."}
       </p>
       {confidence && (
         <p className="text-sm leading-relaxed text-graphite">{confidence}</p>

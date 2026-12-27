@@ -17,23 +17,34 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { errorMessage } from "@/lib/error-presentation";
+import { getGuestSession } from "@/lib/guest-session";
 import { trpc } from "@/lib/trpc/react";
 import type { TodayItem } from "@/server/program";
 
 /** Self-report, not methodology. The success rates are the middle of each answer. */
 const RESULTS = [
-  { id: "good", label: "I got most of it right", rate: 0.85 },
+  { id: "good", label: "Got most right", rate: 0.85 },
   { id: "mixed", label: "Mixed", rate: 0.65 },
-  { id: "hard", label: "It was too hard", rate: 0.4 },
+  { id: "hard", label: "Too hard", rate: 0.4 },
 ] as const;
+
+export interface BookLog {
+  resourceRefId: string;
+  successRate: number;
+  minutes: number;
+  chapter?: number;
+}
 
 export function BookLogSheet({
   item,
   open,
   onOpenChange,
+  onLog,
   children,
 }: {
   item: TodayItem;
+  /** Saves a guest's log in the browser. Accounts save on the server. */
+  onLog?: (log: BookLog) => void;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   /** An optional button that opens the sheet. */
@@ -52,17 +63,34 @@ export function BookLogSheet({
             Mainline uses this to pick your next chapter.
           </SheetDescription>
         </SheetHeader>
-        {isOpen && <BookLogForm item={item} onSaved={() => setOpen(false)} />}
+        {isOpen && (
+          <BookLogForm
+            item={item}
+            onLog={onLog}
+            onSaved={() => setOpen(false)}
+          />
+        )}
       </SheetContent>
     </Sheet>
   );
 }
 
+/** The chapter after the last one a guest logged. Accounts get it from the server. */
+function nextGuestChapter(bookId: string | null): number | undefined {
+  const last = getGuestSession().activityEvents.findLast(
+    ({ type, payload }) =>
+      type === "book_session" && payload.resourceRefId === bookId,
+  )?.payload.chapter;
+  return typeof last === "number" ? last + 1 : undefined;
+}
+
 function BookLogForm({
   item,
+  onLog,
   onSaved,
 }: {
   item: TodayItem;
+  onLog?: (log: BookLog) => void;
   onSaved: () => void;
 }) {
   const utils = trpc.useUtils();
@@ -81,7 +109,9 @@ function BookLogForm({
   );
   const [result, setResult] = useState<string>("good");
   const [chapter, setChapter] = useState<string | null>(null);
-  const chapterInput = chapter ?? String(book?.nextChapter?.chapter ?? "");
+  const suggested =
+    (onLog && nextGuestChapter(bookId)) ?? book?.nextChapter?.chapter;
+  const chapterInput = chapter ?? String(suggested ?? "");
   const requestId = useRef<string | null>(null);
 
   const log = trpc.library.logSession.useMutation({
@@ -99,8 +129,7 @@ function BookLogForm({
   if (!bookId) {
     return (
       <p className="pt-5 text-sm leading-relaxed text-graphite">
-        You have not marked any books as yours. Do that in the Library, then
-        come back to log this block.
+        Mark a book as yours in Library first, then log it here.
       </p>
     );
   }
@@ -120,12 +149,23 @@ function BookLogForm({
       onSubmit={(event) => {
         event.preventDefault();
         if (!valid) return;
+        const { rate } = RESULTS.find((option) => option.id === result)!;
+        if (onLog) {
+          onLog({
+            resourceRefId: bookId,
+            successRate: rate,
+            minutes: duration,
+            chapter: chapterNumber,
+          });
+          onSaved();
+          return;
+        }
         requestId.current ??= crypto.randomUUID();
         log.mutate({
           requestId: requestId.current,
           programItemId: item.id,
           resourceRefId: bookId,
-          successRate: RESULTS.find((r) => r.id === result)!.rate,
+          successRate: rate,
           durationMin: duration,
           position: { unitCount: 1, chapter: chapterNumber },
         });
@@ -194,7 +234,7 @@ function BookLogForm({
       </Field>
       {log.error && (
         <p role="alert" className="text-sm text-clay">
-          {errorMessage(log.error, "This was not saved. Try again.")}
+          {errorMessage(log.error, "Not saved. Try again.")}
         </p>
       )}
       <Button type="submit" size="lg" disabled={!valid || log.isPending}>

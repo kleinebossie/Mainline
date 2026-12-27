@@ -41,21 +41,21 @@ export const trainingFeedbackInputSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["programItemId"],
-        message: "Item feedback requires a training block.",
+        message: "Block feedback requires a block.",
       });
     }
     if (value.scope === "program" && !value.programId) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["programId"],
-        message: "Program feedback requires a program.",
+        message: "Session feedback requires a session.",
       });
     }
     if (value.scope === "program" && value.programItemId) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["programItemId"],
-        message: "Program feedback cannot target one training block.",
+        message: "Session feedback cannot target a single block.",
       });
     }
   });

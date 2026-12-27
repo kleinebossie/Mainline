@@ -35,7 +35,7 @@ function profileLookupError(
   const label = platform === "lichess" ? "Lichess" : "Chess.com";
   if (error instanceof PlatformError && error.code === "not_found") {
     return expectedError.badRequest(
-      `No ${label} player "${username}" was found. Check the spelling and try again.`,
+      `No ${label} player named "${username}" was found. Check the spelling and try again.`,
       error,
     );
   }
@@ -44,13 +44,13 @@ function profileLookupError(
     (error instanceof PlatformError && error.code === "rate_limited")
   ) {
     return expectedError.tooManyRequests(
-      `${label} is limiting requests right now. Wait a moment, then try again.`,
+      `${label} is limiting requests right now. Wait a moment and try again.`,
       error,
     );
   }
   if (error instanceof PlatformError) {
     return expectedError.upstreamUnavailable(
-      `${label} did not respond. Your account was not added. Try again in a moment.`,
+      `${label} did not respond. Your account was not connected. Try again in a moment.`,
       error,
     );
   }
@@ -135,7 +135,7 @@ export const connectionsRouter = router({
         });
         if (replacesOAuthUsername(existing, externalUsername)) {
           throw expectedError.conflict(
-            "Disconnect the signed-in Lichess account before linking a different username.",
+            "Disconnect your signed-in Lichess account before connecting a different username.",
           );
         }
       }
@@ -172,7 +172,7 @@ export const connectionsRouter = router({
       });
       if (!conn) {
         throw expectedError.notFound(
-          "That connection no longer exists. Reload your connections to see the latest list.",
+          "That account is no longer connected. Reload to see your current list.",
         );
       }
       // Best-effort token revocation so we stop holding a live Lichess credential.

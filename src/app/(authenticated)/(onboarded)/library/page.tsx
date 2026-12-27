@@ -10,7 +10,7 @@ export default function LibraryPage() {
     <PageShell
       title="Library"
       width="reading"
-      lede="Books for your level. Mark the ones you own, and Mainline plans time to read them."
+      lede="Books for your level. Mark the ones you own and Mainline will schedule time for them."
     >
       <Library />
     </PageShell>

@@ -135,7 +135,13 @@ export function PlanForm({ initial }: { initial: ConstraintsInput }) {
           })}
         </div>
         {formats.length === 0 && (
-          <p role="alert" className="text-sm text-clay">
+          <p
+            role={draft === initial ? undefined : "alert"}
+            className={cn(
+              "text-sm",
+              draft === initial ? "text-graphite" : "text-clay",
+            )}
+          >
             Pick at least one.
           </p>
         )}
@@ -175,7 +181,7 @@ export function PlanForm({ initial }: { initial: ConstraintsInput }) {
             })
           }
         >
-          <option value="depth">More work on my weak spots</option>
+          <option value="depth">More work on weak spots</option>
           <option value="balanced">Balanced</option>
           <option value="breadth">More variety</option>
         </Select>
@@ -184,7 +190,7 @@ export function PlanForm({ initial }: { initial: ConstraintsInput }) {
       {(error ?? replan.error) != null && (
         <ErrorNotice
           error={error ?? replan.error}
-          heading={error ? "Not saved" : "Saved, but Today did not change"}
+          heading={error ? "Not saved" : "Saved, but Today did not update"}
           message="Try again."
         />
       )}
@@ -196,7 +202,9 @@ export function PlanForm({ initial }: { initial: ConstraintsInput }) {
           {busy ? "Saving…" : "Save plan"}
         </Button>
         {saved && (
-          <StatusMessage tone="success">Saved. Today is updated.</StatusMessage>
+          <StatusMessage tone="success">
+            Saved. Today&apos;s session is updated.
+          </StatusMessage>
         )}
       </div>
     </form>

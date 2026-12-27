@@ -31,7 +31,7 @@ const QUESTIONS: {
 }[] = [
   {
     key: "relevance",
-    label: "Did it train something you need?",
+    label: "Did it work on something you need?",
     options: [
       ["relevant", "Yes"],
       ["neutral", "Not sure"],
@@ -40,10 +40,10 @@ const QUESTIONS: {
   },
   {
     key: "enjoyment",
-    label: "Did you like it?",
+    label: "Did you enjoy it?",
     options: [
       ["enjoyed", "Yes"],
-      ["neutral", "It was fine"],
+      ["neutral", "Fine"],
       ["not_enjoyed", "No"],
     ],
   },
@@ -77,7 +77,7 @@ export function TrainingFeedback({
   if (submit.isSuccess) {
     return (
       <p role="status" className="text-sm text-graphite">
-        Thanks, that is saved.
+        Saved. Thank you.
       </p>
     );
   }
@@ -117,8 +117,7 @@ export function TrainingFeedback({
           <SheetHeader>
             <SheetTitle>How was the training?</SheetTitle>
             <SheetDescription>
-              Mainline uses this to choose between exercises that are equally
-              good for you.
+              Helps Mainline pick between blocks that fit you equally well.
             </SheetDescription>
           </SheetHeader>
           <form
@@ -162,7 +161,7 @@ export function TrainingFeedback({
             </Field>
             {submit.error && (
               <StatusMessage tone="error">
-                {errorMessage(submit.error, "That was not saved. Try again.")}
+                {errorMessage(submit.error, "Not saved. Try again.")}
               </StatusMessage>
             )}
             <Button

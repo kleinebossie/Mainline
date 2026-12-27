@@ -44,7 +44,7 @@ export function Effort({
         {duration(minutes)}
       </p>
       <p className="mt-2 leading-relaxed text-graphite">
-        of training in the last {windowDays} days, over {blocks}{" "}
+        of training in the last {windowDays} days, across {blocks}{" "}
         {blocks === 1 ? "block" : "blocks"}.
       </p>
     </section>
@@ -149,10 +149,10 @@ export interface RatingFormat {
 }
 
 function ratingNote({ realProgress, plateau }: RatingFormat): string {
-  if (realProgress) return "Clearly higher than where you started";
+  if (realProgress) return "Clearly higher than when you started";
   if (plateau.reason === "plateau") return "Steady for a while";
   if (plateau.reason === "new_high") return "Higher than before";
-  return "Too early to see a change";
+  return "Too early to tell";
 }
 
 export function Ratings({
@@ -172,7 +172,7 @@ export function Ratings({
           >
             Connect Lichess or Chess.com
           </Link>{" "}
-          to follow your rating here.
+          to track your rating here.
         </p>
       ) : (
         <ul className="divide-y divide-line border-y border-line">

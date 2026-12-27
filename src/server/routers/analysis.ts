@@ -109,7 +109,7 @@ function repeatedSessionResult(payload: Prisma.JsonValue, gameId: string) {
   const saved = savedAnalysisSessionPayloadSchema.safeParse(payload);
   if (!saved.success || saved.data.gameId !== gameId) {
     throw expectedError.conflict(
-      "This save request was already used. Reload the review and try again.",
+      "This save was already used. Reload the game review and try again.",
     );
   }
   return {
@@ -132,7 +132,7 @@ export const analysisRouter = router({
       const { userId } = ctx;
       const owns = await userOwnsGame(ctx.prisma, userId, input.gameId);
       if (!owns) {
-        throw expectedError.notFound("Game does not exist.");
+        throw expectedError.notFound("Game not found.");
       }
       await saveAnalysisResult(ctx.prisma, {
         gameId: input.gameId,
@@ -158,7 +158,7 @@ export const analysisRouter = router({
       });
       if (!item) {
         throw expectedError.notFound(
-          "That analysis block does not exist. Return to Today for your current session.",
+          "That game review block no longer exists. Go back to Today for your current session.",
         );
       }
       const cfg = loadMethodology();
@@ -294,7 +294,7 @@ export const analysisRouter = router({
       } catch (error) {
         const site = input.platform === "lichess" ? "Lichess" : "Chess.com";
         throw expectedError.upstreamUnavailable(
-          `${site} did not send your games. Wait a minute, then try again.`,
+          `${site} did not send your games. Wait a minute and try again.`,
           error,
         );
       }
@@ -329,7 +329,7 @@ export const analysisRouter = router({
       });
       if (!game) {
         throw expectedError.notFound(
-          "That game is no longer in your library. Return to Analysis and choose another game.",
+          "That game is no longer in your list. Go back to Analysis and pick another game.",
         );
       }
       const cfg = loadMethodology();
@@ -385,7 +385,7 @@ export const analysisRouter = router({
       const owns = await userOwnsGame(ctx.prisma, userId, input.gameId);
       if (!owns) {
         throw expectedError.notFound(
-          "That game is no longer in your library. Return to Analysis and choose another game.",
+          "That game is no longer in your list. Go back to Analysis and pick another game.",
         );
       }
 
@@ -395,7 +395,7 @@ export const analysisRouter = router({
       });
       if (!game || !game.analysis) {
         throw expectedError.notFound(
-          "This game has no saved analysis. Return to Analysis and scan it again.",
+          "This game has not been scanned yet. Go back to Analysis and scan it first.",
         );
       }
 
@@ -407,7 +407,7 @@ export const analysisRouter = router({
       );
       if (input.outcomes.some((outcome) => !analysedPlies.has(outcome.ply))) {
         throw expectedError.badRequest(
-          "The review contains a position that is not in the saved analysis.",
+          "This game review includes a position not in the saved scan.",
         );
       }
 
