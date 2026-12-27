@@ -4,27 +4,26 @@ This document is the primary orientation for AI agents working on Mainline.
 
 ## Context Pointers
 
-Before starting any task, read [VISION.md](file:///home/joebos/programming/Mainline/planning/VISION.md). It defines product boundaries, brand honesty, and system limits.
+Before starting any task, read [VISION.md](planning/VISION.md). It defines product boundaries, brand honesty, and system limits.
 
-Load these documents when executing specific branches:
+Load these documents when the task needs them:
 
-- **Engine contracts, schemas, or milestone specifications**: Read [BUILD.md](file:///home/joebos/programming/Mainline/planning/BUILD.md).
-- **Feature roadmap, sequencing, or acceptance gates**: Read [FEATURE_ROADMAP.md](file:///home/joebos/programming/Mainline/planning/FEATURE_ROADMAP.md).
-- **Learning science, evidence grades, citations, or rationale copy**: Read [METHODOLOGY.md](file:///home/joebos/programming/Mainline/planning/METHODOLOGY.md).
-- **Migrations, beta invites, worker recovery, or research export procedures**: Read [OPERATIONS.md](file:///home/joebos/programming/Mainline/planning/OPERATIONS.md).
-- **Release readiness gates and deployment checklists**: Read [SHIPPING.md](file:///home/joebos/programming/Mainline/planning/SHIPPING.md).
-- **Growth ethics and acquisition loops**: Read [GROWTH.md](file:///home/joebos/programming/Mainline/planning/GROWTH.md).
-- **Beta growth, lead magnet, guest mode, or conversion roadmap**: Read [BETA_PRIORITIZATION_PLAN.md](file:///home/joebos/programming/Mainline/planning/BETA_PRIORITIZATION_PLAN.md).
+- **Learning science, evidence grades, citations, or rationale copy**: [METHODOLOGY.md](planning/METHODOLOGY.md) and [METHODOLOGY_CHANGELOG.md](planning/METHODOLOGY_CHANGELOG.md).
+- **Engine contracts and the reasons behind them**: [BUILD.md](planning/BUILD.md). It is the original blueprint. Where it differs from the code, the code is right.
+- **Colors, type, spacing, and layout rules**: [DESIGN.md](design/DESIGN.md).
+- **Migrations, background jobs, account deletion, or research exports**: [OPERATIONS.md](planning/OPERATIONS.md).
+- **Release checklist and rollback**: [SHIPPING.md](planning/SHIPPING.md).
 
 ---
 
-## 1. Product Summary and Scope
+## 1. What Mainline Does
 
-Mainline generates and adapts a personalized, science-based chess training program.
+Mainline plans one short chess training session a day from a player's games and results.
 
-- **In-App Training**: Solve puzzles, drill blunders, review games, and practice endgames in the browser using client-side Stockfish WASM.
-- **External Training**: Play real games and read chess books externally. The application recommends and logs external activities.
-- **System Boundaries**: Open source under AGPL-3.0. Multi-user architecture. No runtime LLMs or AI chatbots. No multiplayer gameplay server. No hosted copyrighted books.
+- **In the app**: puzzles, reviews of missed puzzles, drills from the player's own mistakes, endgames against Stockfish, and game review. Stockfish runs in the browser.
+- **Outside the app**: rated games and chess books. Mainline recommends them and logs them.
+- **Two kinds of user**: a guest trains without an account, and all data stays in browser storage. An account stores the same data in Postgres. Guest data moves to the account at sign-in. Every training feature must work for both, except drills from reviewed games, which need an account.
+- **Boundaries**: AGPL-3.0, no runtime AI, no game server, no hosted copyrighted books, no ads, no streaks, no rating promises.
 
 ---
 
@@ -32,30 +31,37 @@ Mainline generates and adapts a personalized, science-based chess training progr
 
 The codebase separates generic application mechanics from chess learning science.
 
-- **The Engine** (`src/engine/`, `src/analysis/`, `src/server/`, `src/app/`, `src/db/`): Science-free, deterministic application code.
-- **The Methodology** (`src/methodology/`): Chess learning science parameters loaded as versioned JSON configurations and pure reader functions.
+- **The Engine** (`src/engine/`, `src/analysis/`, `src/server/`, `src/app/`, `src/db/`): deterministic application code without chess or learning constants.
+- **The Methodology** (`src/methodology/`): versioned JSON configurations and pure reader functions.
 
 ### The Three Architectural Laws
 
-Automated CI guards enforce these three laws:
+CI guards in `tests/guards/` enforce these laws:
 
-1. **L1 (Science in Config)**: The Engine contains zero chess or learning constants. Consume methodology only through `@/methodology` ([index.ts](file:///home/joebos/programming/Mainline/src/methodology/index.ts)). Do not use internal deep imports.
-2. **L2 (Pure and Deterministic)**: Generator and adaptation functions must remain pure. Never call `Date.now()`, `new Date()`, or `Math.random()`. Inject a `Clock` ([clock.ts](file:///home/joebos/programming/Mainline/src/lib/clock.ts)) or an explicit random seed.
-3. **L3 (Graded Evidence)**: Every methodology leaf value must use the `GradedValue<T>` shape with grade, tier, and citation. Program items snapshot their rationale at generation time to preserve history.
+1. **L1 (Science in Config)**: consume methodology only through `@/methodology` ([index.ts](src/methodology/index.ts)). No deep imports, and no science constants elsewhere.
+2. **L2 (Pure and Deterministic)**: code in `engine/` and `methodology/` never calls `Date.now()`, `new Date()`, or `Math.random()`. Inject a `Clock` ([clock.ts](src/lib/clock.ts)) or an explicit seed.
+3. **L3 (Graded Evidence)**: every methodology leaf uses `GradedValue<T>` with a grade, tier, and citation. Program items snapshot their rationale when they are planned.
+
+`engine/` and `analysis/` may import `methodology` and `lib`, never the reverse. `db/` holds no business logic.
+
+### Changing the Methodology
+
+A released configuration never changes: its hash is checked. Add a new `research-x.y.z.json` that extends the previous one, a release manifest in `src/methodology/releases/`, and a changelog entry. Old programs keep the version they were planned with.
 
 ---
 
 ## 3. Directory Layout
 
-- `src/app/`: Next.js App Router pages and API route handlers.
-- `src/server/`: tRPC routers and protected API procedures.
-- `src/db/`: Prisma Client singleton and database query helpers with zero business logic.
-- `src/engine/`: Spacing algorithms (FSRS), Glicko-2 calculations, and session budget logic.
-- `src/integrations/`: Platform adapters (Lichess, Chess.com) and puzzle or tablebase clients.
-- `src/methodology/`: Versioned configuration schemas, JSON datasets, and pure reader functions.
-- `planning/`: Authoritative plans, roadmaps, and operational runbooks.
-- `research/`: Evidence reports and literature syntheses.
-- `tests/`: Unit tests, architecture guards, and Playwright end-to-end tests.
+- `src/app/`: pages. `landing/` is the public home page, `training-plan/` the public plan pages. `(authenticated)/` holds the pages behind the app shell, for guests and accounts.
+- `src/app/today/`, `train/[itemId]/`, `analysis/`, `progress/`, `library/`, `settings/`, `onboarding/`: the app screens. Each has one view that takes data from the server or from the guest session.
+- `src/server/`: tRPC routers in `routers/`, and the services they call. `guest.ts` plans sessions for guests and stores nothing.
+- `src/engine/`: session generator, adaptation, FSRS spacing, Glicko-2, and puzzle rules.
+- `src/analysis/`: Stockfish worker, mistake detection, and raw game features.
+- `src/lib/guest-session.ts`: the guest data in browser storage.
+- `src/integrations/`: Lichess, Chess.com, PGN, and the puzzle catalog.
+- `src/methodology/`: configurations, releases, schema, loader, and readers.
+- `tests/`: `unit/`, `guards/`, and `e2e/` (guest and public pages at the top, accounts in `authenticated/`).
+- `research/`: the evidence reports behind the methodology.
 
 ---
 
@@ -160,6 +166,6 @@ Every merge to `main` deploys to production immediately. Follow these gatekeeper
 - **Strict CI Order**: Follow the exact verification order: `typecheck -> lint -> unit -> guards -> build -> e2e`. All checks must pass before merging.
 - **Frontend Design Skill**: Always use the frontend-design skill when building or editing user interfaces.
 - **Responsive Design**: Ensure the user interface is fully responsive and functions cleanly on any viewport.
-- **WASM Isolation**: Keep COOP and COEP headers intact in [next.config.mjs](file:///home/joebos/programming/Mainline/next.config.mjs) for client Stockfish multi-threading.
-- **External API Limits**: Respect rate limits for Lichess, Chess.com, and Tablebase. Cache external responses in database cache tables.
-- **Mandatory Vision Orientation**: Always read [VISION.md](file:///home/joebos/programming/Mainline/planning/VISION.md) before starting any task.
+- **WASM Isolation**: Keep COOP and COEP headers intact in [next.config.mjs](next.config.mjs) for client Stockfish multi-threading.
+- **External API Limits**: Respect rate limits for Lichess and Chess.com.
+- **Mandatory Vision Orientation**: Always read [VISION.md](planning/VISION.md) before starting any task.

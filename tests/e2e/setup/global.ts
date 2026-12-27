@@ -17,7 +17,7 @@ import {
 
 const FIXED_AT = new Date("2026-07-18T12:00:00.000Z");
 const SESSION_EXPIRES = new Date("2099-01-01T00:00:00.000Z");
-const METHODOLOGY_VERSION = "research-1.4.0";
+const METHODOLOGY_VERSION = "research-1.5.0";
 
 async function storageState(user: SeededUser) {
   const token = await encodePlaywrightSessionToken(user);
@@ -210,15 +210,10 @@ export default async function globalSetup(): Promise<void> {
             programId: SEEDED_USERS.secondary.programId,
             date: FIXED_AT,
             orderIndex: 0,
-            activityId: "themed_tactics",
-            activityType: "puzzle_theme",
-            params: {
-              theme: "playwright-empty-theme",
-              track: "pattern",
-              targetRating: 1500,
-              count: 1,
-              estMinutes: 10,
-            },
+            // Nothing is due, so this block is empty with or without puzzles in the database.
+            activityId: "spaced_review",
+            activityType: "spaced_review",
+            params: { count: 1, estMinutes: 10 },
             dimensionsTargeted: ["calculation"],
             rationaleKey: "playwright_fixture",
             rationaleText: "Disposable browser authorization fixture.",

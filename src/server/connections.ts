@@ -20,6 +20,16 @@ export async function upsertPlatformConnection(args: {
   const data = buildPlatformConnectionData(args);
   const preserveExistingTokens =
     args.tokens === undefined && platformIsLoginProvider(args.platform);
+  const existing = await prisma.platformConnection.findUnique({
+    where: {
+      userId_platform: { userId: args.userId, platform: args.platform },
+    },
+    select: { externalUsername: true },
+  });
+  const accountChanged =
+    existing !== null &&
+    existing.externalUsername.toLowerCase() !==
+      data.externalUsername.toLowerCase();
   return prisma.platformConnection.upsert({
     where: {
       userId_platform: { userId: args.userId, platform: args.platform },
@@ -35,6 +45,8 @@ export async function upsertPlatformConnection(args: {
             scopes: data.scopes,
           }),
       status: data.status,
+      // Another account has its own history, so the next sync starts from the beginning.
+      ...(accountChanged ? { lastSyncedAt: null } : {}),
     },
   });
 }

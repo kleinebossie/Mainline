@@ -116,74 +116,37 @@ export function highestLiveRatingFromSnapshot(ratings: unknown): number | null {
     : null;
 }
 
-export interface CalibrationSeedInput {
+export interface PlatformRatings {
   lichessRatings?: unknown;
   chesscomRatings?: unknown;
   primaryFormat?: string | null;
-  defaultStartRating?: number;
 }
 
 /**
- * Resolve starting rating for tactical calibration according to the priority hierarchy:
- * 1. Lichess puzzle rating if available.
- * 2. Chess.com rating in the player's primary time control.
- * 3. Highest Chess.com rating across all formats.
- * 4. Other connected platform ratings or default start rating fallback.
+ * The best starting point for puzzle difficulty in the linked accounts: a Lichess puzzle
+ * rating, then Chess.com in the main time control, then the highest rating of either.
  */
-export function resolveCalibrationSeedRating(
-  input: CalibrationSeedInput,
-): number {
-  const defaultRating = input.defaultStartRating ?? 1200;
+export function linkedSeedRating({
+  lichessRatings,
+  chesscomRatings,
+  primaryFormat,
+}: PlatformRatings): number | null {
+  const puzzle = ratingEntryFromSnapshot(lichessRatings, "puzzle");
+  if (puzzle) return puzzle.rating;
 
-  // 1. Lichess puzzle rating if provided
-  if (input.lichessRatings) {
-    const lichessPuzzle = ratingEntryFromSnapshot(
-      input.lichessRatings,
-      "puzzle",
-    );
-    if (lichessPuzzle && lichessPuzzle.rating > 0) {
-      return lichessPuzzle.rating;
-    }
-  }
+  const main = primaryFormat
+    ? ratingEntryFromSnapshot(chesscomRatings, primaryFormat)
+    : null;
+  if (main) return main.rating;
 
-  // 2. Chess.com rating in player's primary time control
-  if (input.chesscomRatings && input.primaryFormat) {
-    const chesscomPrimary = ratingEntryFromSnapshot(
-      input.chesscomRatings,
-      input.primaryFormat,
-    );
-    if (chesscomPrimary && chesscomPrimary.rating > 0) {
-      return chesscomPrimary.rating;
-    }
-  }
-
-  // 3. Highest Chess.com rating across the board
-  if (input.chesscomRatings) {
-    const allChessCom = ratingEntriesFromSnapshot(input.chesscomRatings, [
-      "rapid",
-      "blitz",
-      "bullet",
-      "classical",
+  for (const ratings of [chesscomRatings, lichessRatings]) {
+    const entries = ratingEntriesFromSnapshot(ratings, [
+      ...CHESS_FORMATS,
       "daily",
     ]);
-    if (allChessCom.length > 0) {
-      return Math.max(...allChessCom.map((e) => e.rating));
+    if (entries.length > 0) {
+      return Math.max(...entries.map((entry) => entry.rating));
     }
   }
-
-  // 4. Fallback to any other Lichess formats if present
-  if (input.lichessRatings) {
-    const allLichess = ratingEntriesFromSnapshot(input.lichessRatings, [
-      "rapid",
-      "blitz",
-      "classical",
-      "bullet",
-    ]);
-    if (allLichess.length > 0) {
-      return Math.max(...allLichess.map((e) => e.rating));
-    }
-  }
-
-  return defaultRating;
+  return null;
 }
-

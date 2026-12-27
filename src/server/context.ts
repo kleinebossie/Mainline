@@ -4,9 +4,21 @@
 import { auth } from "@/server/auth";
 import { prisma } from "@/db/client";
 
-export async function createTRPCContext() {
-  const session = await auth();
-  return { session, prisma };
+/** The address Vercel recorded for this request. Used in memory for rate limits only. */
+function clientAddressFrom(headers: Headers): string | null {
+  return (
+    headers.get("x-real-ip") ??
+    headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+    null
+  );
 }
 
-export type TRPCContext = Awaited<ReturnType<typeof createTRPCContext>>;
+export async function createTRPCContext(req: Request) {
+  const session = await auth();
+  return { session, prisma, clientAddress: clientAddressFrom(req.headers) };
+}
+
+export type TRPCContext = Omit<
+  Awaited<ReturnType<typeof createTRPCContext>>,
+  "clientAddress"
+> & { clientAddress?: string | null };

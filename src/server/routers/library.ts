@@ -6,10 +6,10 @@
 
 import { z } from "zod";
 
-import { getLibrary } from "@/server/library";
 import { logOutcome } from "@/server/tracker";
 import { resolveLibraryRating } from "@/server/profile";
-import { getCurrentConstraints, getTargetFocus } from "@/server/constraints";
+import { getCurrentConstraints } from "@/server/constraints";
+import { ownedRefs, TARGET_FOCUSES } from "@/lib/constraints";
 import {
   bandForRating,
   bookDifficultyFeedback,
@@ -18,35 +18,53 @@ import {
 } from "@/methodology";
 import { bookPositionSchema } from "@/lib/tracker";
 import { publicProcedure, router } from "@/server/trpc";
-import { buildLibrary } from "@/server/library";
+import { buildLibrary, getLibrary } from "@/server/library";
 
 export const libraryRouter = router({
-  get: publicProcedure.query(async ({ ctx }) => {
-    const cfg = loadMethodology();
-    const userId = ctx.session?.user?.id;
-    if (!userId) {
-      const rating = 1450;
-      const band = bandForRating(rating, cfg);
-      return buildLibrary(
-        {
-          band,
+  get: publicProcedure
+    .input(
+      z
+        .object({
+          /** What the browser of a visitor knows. Ignored for accounts. */
+          guest: z.object({
+            rating: z.number().finite().min(0).max(5000).nullable(),
+            targetFocus: z.enum(TARGET_FOCUSES),
+            ownedRefs: z.array(z.string().min(1).max(200)).max(200),
+          }),
+        })
+        .partial()
+        .default({}),
+    )
+    .query(async ({ ctx, input }) => {
+      const cfg = loadMethodology();
+      const userId = ctx.session?.user?.id;
+      if (!userId) {
+        const { rating, targetFocus, ownedRefs } = input.guest ?? {
+          rating: null,
           targetFocus: "online",
           ownedRefs: [],
-          progress: [],
-        },
-        cfg,
+        };
+        const band = bandForRating(
+          rating ?? cfg.assessment.calibration.startRating.value,
+          cfg,
+        );
+        return buildLibrary(
+          { band, targetFocus, ownedRefs, progress: [] },
+          cfg,
+        );
+      }
+      const [rating, constraints] = await Promise.all([
+        resolveLibraryRating(ctx.prisma, userId, cfg),
+        getCurrentConstraints(ctx.prisma, userId),
+      ]);
+      return getLibrary(
+        ctx.prisma,
+        userId,
+        rating,
+        constraints?.formatPrefs.targetFocus ?? "online",
+        constraints ? ownedRefs(constraints) : [],
       );
-    }
-    const rating = await resolveLibraryRating(ctx.prisma, userId, cfg);
-    const targetFocus = await getTargetFocus(ctx.prisma, userId);
-    const constraints = await getCurrentConstraints(ctx.prisma, userId);
-    // Owned books/courses (by externalRef or label) let recommendBooks flag what the user has.
-    const ownedRefs =
-      constraints?.ownedResources.flatMap((r) =>
-        r.externalRef ? [r.externalRef, r.label] : [r.label],
-      ) ?? [];
-    return getLibrary(ctx.prisma, userId, rating, targetFocus, ownedRefs);
-  }),
+    }),
 
   // Log one external book-study session. The self-reported success rate is used ONLY for the
   // 85% difficulty nudge: never skill (Seam 2). Outcomes feed the unchanged adaptation loop.

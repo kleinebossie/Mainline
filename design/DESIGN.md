@@ -16,6 +16,7 @@ It uses flat surfaces with intentional whitespace, clear hierarchy, and strong t
 ### Wordmark: Option 1 (The Monogram Line)
 
 The wordmark uses Option 1:
+
 - An SVG icon with a geometric "M" monogram and an evergreen terminus dot.
 - The title "Mainline" set in Fraunces bold.
 - The accessible name for screen readers is "Mainline".
@@ -28,31 +29,31 @@ All colors are defined as CSS variables with HSL triplets in `src/app/globals.cs
 
 ### Light Mode
 
-| Token | Hex | HSL | Role |
-| --- | --- | --- | --- |
-| `--paper` | `#EEF0EA` | `80 14% 93%` | Primary background canvas |
-| `--paper-raised` | `#F8F9F5` | `75 29% 97%` | Raised cards and dialog surfaces |
-| `--ink` | `#15181B` | `210 13% 9%` | Primary text and dark accents |
-| `--graphite` | `#5A6168` | `210 7% 38%` | Secondary and muted text |
-| `--line` | `#D6DBD2` | `84 12% 84%` | Hairline borders and dividers |
-| `--evergreen` | `#2E6B50` | `153 40% 30%` | Primary action and Grade A indicator |
-| `--evergreen-bright` | `#20503B` | `154 43% 22%` | Accessible text green and hover states |
-| `--amber` | `#8C5C15` | `36 74% 32%` | Grade C indicator and warning text |
-| `--clay` | `#A8452F` | `11 56% 42%` | Destructive action and Grade D indicator |
+| Token                | Hex       | HSL           | Role                                     |
+| -------------------- | --------- | ------------- | ---------------------------------------- |
+| `--paper`            | `#EEF0EA` | `80 14% 93%`  | Primary background canvas                |
+| `--paper-raised`     | `#F8F9F5` | `75 29% 97%`  | Raised cards and dialog surfaces         |
+| `--ink`              | `#15181B` | `210 13% 9%`  | Primary text and dark accents            |
+| `--graphite`         | `#5A6168` | `210 7% 38%`  | Secondary and muted text                 |
+| `--line`             | `#D6DBD2` | `84 12% 84%`  | Hairline borders and dividers            |
+| `--evergreen`        | `#2E6B50` | `153 40% 30%` | Primary action and Grade A indicator     |
+| `--evergreen-bright` | `#20503B` | `154 43% 22%` | Accessible text green and hover states   |
+| `--amber`            | `#8C5C15` | `36 74% 32%`  | Grade C indicator and warning text       |
+| `--clay`             | `#A8452F` | `11 56% 42%`  | Destructive action and Grade D indicator |
 
 ### Dark Mode
 
-| Token | Hex | HSL | Role |
-| --- | --- | --- | --- |
-| `--paper` | `#121516` | `195 10% 8%` | Dark canvas background |
-| `--paper-raised` | `#1A1E20` | `200 10% 11%` | Dark raised cards and dialogs |
-| `--ink` | `#ECEEE9` | `84 13% 92%` | Primary light text |
-| `--graphite` | `#9BA2A8` | `208 8% 63%` | Muted and secondary text |
-| `--line` | `#2C3236` | `204 10% 19%` | Dark hairline borders |
-| `--evergreen` | `#4A9B76` | `153 35% 45%` | Primary action and Grade A indicator |
-| `--evergreen-bright` | `#5DC092` | `152 44% 56%` | Accessible light green text |
-| `--amber` | `#E5AD5A` | `36 73% 63%` | Grade C indicator and warning text |
-| `--clay` | `#E06D53` | `11 69% 60%` | Destructive action and Grade D indicator |
+| Token                | Hex       | HSL           | Role                                     |
+| -------------------- | --------- | ------------- | ---------------------------------------- |
+| `--paper`            | `#121516` | `195 10% 8%`  | Dark canvas background                   |
+| `--paper-raised`     | `#1A1E20` | `200 10% 11%` | Dark raised cards and dialogs            |
+| `--ink`              | `#ECEEE9` | `84 13% 92%`  | Primary light text                       |
+| `--graphite`         | `#9BA2A8` | `208 8% 63%`  | Muted and secondary text                 |
+| `--line`             | `#2C3236` | `204 10% 19%` | Dark hairline borders                    |
+| `--evergreen`        | `#4A9B76` | `153 35% 45%` | Primary action and Grade A indicator     |
+| `--evergreen-bright` | `#5DC092` | `152 44% 56%` | Accessible light green text              |
+| `--amber`            | `#E5AD5A` | `36 73% 63%`  | Grade C indicator and warning text       |
+| `--clay`             | `#E06D53` | `11 69% 60%`  | Destructive action and Grade D indicator |
 
 ### WCAG 2.2 AA Contrast Verification
 
@@ -115,14 +116,14 @@ Mainline uses three type families loaded via `next/font/google`:
 
 ### Type Scale (6 Steps)
 
-| Step | Size | Line Height | Weight | Typical Use |
-| --- | --- | --- | --- | --- |
-| Display | 36px / 2.25rem | 1.15 | 600/700 Serif | Major page titles (desktop) |
-| Heading 1 | 28px / 1.75rem | 1.2 | 600 Serif | Section titles, modal titles |
-| Heading 2 | 20px / 1.25rem | 1.3 | 600 Sans | Card headings, block names |
-| Body | 15px / 0.9375rem | 1.5 | 400 Sans | Primary reading prose |
-| Small / Control | 13px / 0.8125rem | 1.4 | 500 Sans | Buttons, inputs, secondary labels |
-| Micro / Caption | 11px / 0.6875rem | 1.3 | 500 Mono | Timers, notation glyphs, badges |
+| Step            | Size             | Line Height | Weight        | Typical Use                       |
+| --------------- | ---------------- | ----------- | ------------- | --------------------------------- |
+| Display         | 36px / 2.25rem   | 1.15        | 600/700 Serif | Major page titles (desktop)       |
+| Heading 1       | 28px / 1.75rem   | 1.2         | 600 Serif     | Section titles, modal titles      |
+| Heading 2       | 20px / 1.25rem   | 1.3         | 600 Sans      | Card headings, block names        |
+| Body            | 15px / 0.9375rem | 1.5         | 400 Sans      | Primary reading prose             |
+| Small / Control | 13px / 0.8125rem | 1.4         | 500 Sans      | Buttons, inputs, secondary labels |
+| Micro / Caption | 11px / 0.6875rem | 1.3         | 500 Mono      | Timers, notation glyphs, badges   |
 
 ---
 
@@ -149,20 +150,11 @@ Mainline uses three type families loaded via `next/font/google`:
 
 ## 6. Signature Elements
 
-### The Evidence Gutter
-
-A thin vertical indicator bar on the leading edge of a block or card.
-The bar color reflects the scientific evidence grade for that activity:
-- Grade A: Evergreen
-- Grade B: Evergreen bright
-- Grade C: Amber
-- Grade D: Clay
-- Provisional or stub data uses a dashed pattern.
-
 ### Plain-Word Evidence Chip
 
 The evidence chip presents the grade in plain language first.
 A small chess annotation glyph follows as an accent:
+
 - Grade A: "Strong evidence" with `!!`
 - Grade B: "Some evidence" with `!`
 - Grade C: "Best guess" with `?!`
@@ -175,6 +167,26 @@ The accessible name communicates the full grade status to assistive technology.
 
 Every recommended block provides a single "Why this?" button.
 Activating the button opens a sheet panel:
+
 - Bottom sheet on viewports narrower than 768px.
 - Side sheet on viewports 768px and wider.
-The sheet displays the rationale text, evidence chip, evidence tier, confidence level, and source citations.
+  The sheet displays the rationale text, evidence chip, evidence tier, confidence level, and source citations.
+
+---
+
+## 7. Layout and Behavior Rules
+
+These are the owner's decisions. Change one only with the owner's approval.
+
+- **Phone and desktop are equal** on every screen. Phones get a bottom tab bar, desktops a slim top bar.
+- **Navigation**: Today, Analysis, Library, Progress. Settings and About are in the account menu.
+- **Today**: one large Start or Continue action. The block list stays visible but quiet.
+- **Training**: no app navigation. The board fills the screen, with one small exit control and a short stop between blocks.
+- **Evidence**: plain words first. The chess glyph is an accent. One "Why this?" control everywhere.
+- **Home page**: the search for a costly mistake in your own games is the hero.
+- **Analysis**: the game list comes first. **Progress**: effort first, then level, then rating.
+- **Setup**: one linear flow with one question per screen.
+- **Board feedback** happens on the board: the last move, a right or wrong mark, and the reply.
+- **Theme** follows the device, with a manual switch.
+- **Motion** is calm and respects reduced motion. Nothing looks like a game reward.
+- **Accessibility**: WCAG 2.2 AA, 44px touch targets on phones, full keyboard use.

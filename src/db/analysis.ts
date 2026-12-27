@@ -33,26 +33,6 @@ export async function gamesNeedingAnalysis(
   });
 }
 
-/** The `windowSize` most recent games for this user (+ platform), filtered down to the ones
- *  with no AnalysisResult yet. */
-export async function gamesNeedingAnalysisInWindow(
-  db: Pick<PrismaClient, "importedGame">,
-  userId: string,
-  windowSize: number,
-  platform?: string,
-): Promise<ImportedGame[]> {
-  const recent = await db.importedGame.findMany({
-    where: { userId, ...(platform ? { platform } : {}) },
-    orderBy: [
-      { playedAt: { sort: "desc", nulls: "last" } },
-      { importedAt: "desc" },
-    ],
-    take: Math.max(0, windowSize),
-    include: { analysis: { select: { id: true } } },
-  });
-  return recent.filter((g) => g.analysis === null);
-}
-
 /** All game IDs that this user has reviewed through a `game_analysed` activity event. */
 export async function reviewedGameIds(
   db: Pick<PrismaClient, "activityEvent">,
@@ -142,16 +122,4 @@ export async function saveAnalysisResult(
       analyzedAt: new Date(),
     },
   });
-}
-
-/** Count of analysed vs total games for this user (dashboard progress). */
-export async function analysisCounts(
-  db: Pick<PrismaClient, "analysisResult" | "importedGame">,
-  userId: string,
-): Promise<{ analysed: number; total: number }> {
-  const [analysed, total] = await Promise.all([
-    db.analysisResult.count({ where: { game: { userId } } }),
-    db.importedGame.count({ where: { userId } }),
-  ]);
-  return { analysed, total };
 }

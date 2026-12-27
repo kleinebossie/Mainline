@@ -10,9 +10,28 @@ No chess training activity has proven causal rating gains in scientific literatu
 
 ---
 
-## research-1.4.0 (2026-07-15)
+## research-1.5.0 (2026-12-27)
 
 - **Status**: Active default methodology configuration.
+- **Rollback Target**: `research-1.4.0`.
+- **Puzzle level**:
+  - First attempts at new puzzles now move the puzzle level, with an Elo-style update (`glickman2012`). Before, the level stayed at the result of the three-puzzle check. Step sizes are Grade C best guesses.
+  - Puzzle difficulty follows from the success target on the same scale. This replaces the contested rating offsets per level.
+- **Themes**: Sessions rotate tactical themes with the existing blocked, clustered, and interleaved structure. Themes you miss often, or have not trained recently, come first. The pools and weights are Grade C best guesses.
+- **Session balance** (all Grade C best guesses):
+  - No activity takes more than half of a session while another one can use the time. A 20-minute session below 1600 used to be one rapid game and no practice.
+  - Reviews and drills share at most half of a session. A session has at most one endgame.
+  - Blocks shorter than five minutes are not planned, except due reviews.
+- **Evidence**:
+  - Added Southwick et al. 2026 (`southwick2026`): among 44,213 Chess.com players, an hour of deliberate practice went with about 3.6 times the rating gain of an hour of playing. This is observational and based on the published abstract, not the full text. Mainline no longer calls games the strongest route to improvement.
+  - Lowered the grade for reviewing your own games from B to C. The earlier source compares wins with losses and does not test review itself.
+- **Copy**: Rewrote the rationale texts and block names in plain language. Grades and citations did not change, except where listed above.
+
+---
+
+## research-1.4.0 (2026-07-15)
+
+- **Status**: Retained for reproducibility and rollback.
 - **Rollback Target**: `research-1.3.0`.
 - **Changes**:
   - Added Part P8 training fit policy without altering measured skill formulas or difficulty targets.
@@ -61,7 +80,7 @@ No chess training activity has proven causal rating gains in scientific literatu
 
 - **Status**: First full research release. Retained for reproducibility.
 - **Rollback Target**: `stub-0.1.0`.
-- **Source**: [METHODOLOGY.md](file:///home/joebos/programming/Mainline/planning/METHODOLOGY.md).
+- **Source**: [METHODOLOGY.md](METHODOLOGY.md).
 - **Changes**:
   - Promoted approved Phase 1 methodology from pre-release stub to the research channel.
   - Configured nine research seams and measurement parameters.

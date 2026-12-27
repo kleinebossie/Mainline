@@ -25,13 +25,6 @@ export function winProb(cp: number): number {
   return 1 / (1 + Math.exp(-WIN_PROB_K * cp));
 }
 
-/** Win probability for an explicit eval where a forced mate is signalled separately
- *  (mate ⇒ 1 if winning, 0 if being mated; otherwise the logistic of `cp`). */
-export function evalToWinProb(e: { cp: number; mate?: number | null }): number {
-  if (e.mate != null && e.mate !== 0) return e.mate > 0 ? 1 : 0;
-  return winProb(e.cp);
-}
-
 /** How much win probability a move gave away (scored side), clamped to ≥ 0. The saturating
  *  severity measure: ~0 for a missed mate that stays winning, large for a real swing. */
 export function winProbDrop(beforeCp: number, afterCp: number): number {

@@ -480,7 +480,7 @@ describe("logOutcome (applyEvent)", () => {
 });
 
 describe("undoSkip", () => {
-  it("appends a reversal event and returns the active item to todo", async () => {
+  it("appends a reversal event and makes the item startable again", async () => {
     const events: Array<{ type: string; payload: unknown }> = [];
     const updates: Array<{ status: string }> = [];
     const db = {
@@ -509,7 +509,7 @@ describe("undoSkip", () => {
     expect(events).toEqual([
       { type: "skip_undone", payload: { reversesEventId: "skip-1" } },
     ]);
-    expect(updates).toEqual([{ status: "todo" }]);
+    expect(updates).toEqual([{ status: "pending" }]);
   });
 });
 

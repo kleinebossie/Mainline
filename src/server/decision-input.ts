@@ -8,10 +8,11 @@ import {
   interpretGameFeatures,
   type Band,
   type MethodologyConfig,
+  type PracticeAttempt,
   type WeaknessSignal,
 } from "@/methodology";
 import { type Clock } from "@/lib/clock";
-import { EMPTY_CONSTRAINTS } from "@/lib/constraints";
+import { EMPTY_CONSTRAINTS, ownedRefs } from "@/lib/constraints";
 import {
   programDecisionInputSchema,
   type DecisionDueItem,
@@ -29,7 +30,7 @@ import {
   gatherFeatures,
   gatherRecentSuccessByTrack,
   resolveLibraryRating,
-  resolveTacticalRating,
+  resolvePracticeLevel,
 } from "@/server/profile";
 
 type Db = Pick<
@@ -73,6 +74,7 @@ export interface AssembledSnapshot {
       resourceFit: Readonly<Record<string, number>>;
     };
     recentSuccessByTrack: { pattern?: number; calculation?: number };
+    practiceAttempts: readonly PracticeAttempt[];
     hasUnreviewedGames: boolean;
   };
 }
@@ -86,7 +88,8 @@ export async function assembleProgramDecisionInput(
 ): Promise<AssembledSnapshot> {
   const assembledAt = clock.now();
 
-  const tacticalRating = await resolveTacticalRating(db, userId, cfg);
+  const practiceLevel = await resolvePracticeLevel(db, userId, cfg);
+  const tacticalRating = practiceLevel.rating;
   const band = bandForRating(tacticalRating, cfg);
   const libraryRating = await resolveLibraryRating(db, userId, cfg);
   const libraryBand = bandForRating(libraryRating, cfg);
@@ -99,9 +102,6 @@ export async function assembleProgramDecisionInput(
   const minutesPerDay = effectiveConstraints.minutesPerDay;
   const formats = effectiveConstraints.formatPrefs.formats;
   const ownedResources = effectiveConstraints.ownedResources;
-  const ownedRefs = ownedResources.flatMap((r) =>
-    r.externalRef ? [r.externalRef, r.label] : [r.label],
-  );
   const depthVsBreadth = effectiveConstraints.sessionStyle.depthVsBreadth;
 
   const latestSkillState = await findSkillStates(db, userId);
@@ -124,8 +124,7 @@ export async function assembleProgramDecisionInput(
 
   // The guided analysis queue only makes sense with unreviewed scanned games; the
   // generator receives this as plain input so it stays query-free (L2).
-  const hasUnreviewedGames =
-    (await unreviewedGames(db, userId, 1)).length > 0;
+  const hasUnreviewedGames = (await unreviewedGames(db, userId, 1)).length > 0;
 
   const trainingPrefRow = await findTrainingPreferenceState(db, userId);
   const activityFit = { ...trainingPrefRow.preferences.enjoyment };
@@ -162,6 +161,10 @@ export async function assembleProgramDecisionInput(
     dueWork,
     activityRecency,
     recentSuccessByTrack,
+    practiceAttempts: practiceLevel.attempts.map((attempt) => ({
+      ...attempt,
+      themes: [...attempt.themes],
+    })),
     weaknessSignals: weaknessSignals.map((s) => ({
       dimension: s.dimension,
       severity: s.severity,
@@ -193,17 +196,14 @@ export async function assembleProgramDecisionInput(
       constraints: {
         minutesPerDay,
         formats,
-        ownedRefs,
+        ownedRefs: ownedRefs(effectiveConstraints),
         depthVsBreadth,
         activityFit,
         resourceFit,
       },
       recentSuccessByTrack,
+      practiceAttempts: practiceLevel.attempts,
       hasUnreviewedGames,
     },
   };
-}
-
-export function parsePersistedSnapshot(raw: unknown): ProgramDecisionInput {
-  return programDecisionInputSchema.parse(raw);
 }

@@ -281,7 +281,13 @@ describe("reconcileAnalysisItems", () => {
       ],
     };
 
-    await reconcileAnalysisItems(db as never, "u1", program, customCfg as never, clock);
+    await reconcileAnalysisItems(
+      db as never,
+      "u1",
+      program,
+      customCfg as never,
+      clock,
+    );
 
     expect(findMany).not.toHaveBeenCalled();
     expect(program.items[0]?.status).toBe("pending");

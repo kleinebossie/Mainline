@@ -11,12 +11,14 @@ import {
   isProgressReal,
   isStableBaseline,
   loadMethodology,
+  practiceRatingHistory,
   rationaleFor,
   type MethodologyConfig,
   type RatingPoint,
 } from "@/methodology";
 import { glickoConfidenceInterval } from "@/engine/math/glicko";
 import { getEngagementSummary } from "@/server/engagement";
+import { resolvePracticeLevel } from "@/server/profile";
 import { DAY_MS, systemClock, type Clock } from "@/lib/clock";
 import {
   activityEventPayloadSchema,
@@ -30,7 +32,10 @@ type Db = Pick<
   PrismaClient,
   | "activityEvent"
   | "chessProfileSnapshot"
+  | "assessment"
+  | "analysisResult"
   | "constraintSet"
+  | "lichessPuzzle"
   | "notificationPref"
   | "programItem"
   | "rewardEvent"
@@ -141,6 +146,7 @@ export async function getProgressSummary(
     ratingSnapshots,
     userRow,
     constraintRow,
+    practice,
   ] = await Promise.all([
     getEngagementSummary(db, userId, clock),
     db.programItem.count({
@@ -194,6 +200,7 @@ export async function getProgressSummary(
       orderBy: { version: "desc" },
       select: { formatPrefs: true },
     }),
+    resolvePracticeLevel(db, userId, cfg),
   ]);
 
   const minutesLogged = Math.round(
@@ -341,6 +348,8 @@ export async function getProgressSummary(
       oldestDue: dueStates[0]?.due ?? null,
       itemTypes: reviewTypes,
     },
+    /** Puzzle level after each fresh attempt, oldest first. */
+    practiceLevels: practiceRatingHistory(practice, cfg).map(Math.round),
     skills: skillSignals,
     rating: hasAnySnapshot
       ? {
@@ -360,55 +369,5 @@ export async function getProgressSummary(
           },
         }
       : null,
-  };
-}
-
-export function getGuestProgressSummary(clock: Clock = systemClock) {
-  const cfg = loadMethodology();
-  const workWindowDays = cfg.engagement.streakCapDays.value;
-  const now = clock.now();
-  const grid = Array.from({ length: 28 }, (_, i) => {
-    const d = new Date(now - (27 - i) * DAY_MS);
-    return {
-      date: d,
-      active: false,
-    };
-  });
-
-  return {
-    methodologyVersion: cfg.version,
-    evidence: {
-      progressSurface: evidenceFor("progress_surface", cfg),
-      processGoal: evidenceFor("process_goal", cfg),
-      consistency: evidenceFor("consistency_grid", cfg),
-      review: evidenceFor("redo_failed", cfg),
-      skill: evidenceFor("skill_update", cfg),
-      expectations: evidenceFor("expectations", cfg),
-      ratingNoise: evidenceFor("rating_noise", cfg),
-    },
-    consistency: {
-      streak: {
-        activeDayCount: 0,
-        day: 0,
-        rawStreak: 0,
-        cap: 28,
-        windowDays: 28,
-      },
-      grid,
-      recoveryEvents: [],
-    },
-    work: {
-      windowDays: workWindowDays,
-      completedBlocks: 0,
-      skippedBlocks: 0,
-      minutesLogged: 0,
-    },
-    reviews: {
-      dueCount: 0,
-      oldestDue: null,
-      itemTypes: {},
-    },
-    skills: [],
-    rating: null,
   };
 }

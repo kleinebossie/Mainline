@@ -1,5 +1,3 @@
-import { isGuestSession } from "@/lib/guest-session";
-
 export type ErrorPresentation = {
   heading: string;
   message: string;
@@ -65,22 +63,15 @@ export function presentError(
   const serverMessage = publicServerMessage(error, code);
 
   if (code === "UNAUTHORIZED") {
-    if (isGuestSession()) {
-      return {
-        heading: fallback.heading,
-        message: fallback.message,
-      };
-    }
     return {
       heading: "Sign-in expired",
-      message: "Sign in again, then return here to continue.",
+      message: "Sign in again to continue.",
     };
   }
   if (code === "FORBIDDEN") {
     return {
-      heading: "Action unavailable",
-      message:
-        serverMessage ?? "Your account does not have access to this action.",
+      heading: "Not available",
+      message: serverMessage ?? "Your account does not have access to this.",
     };
   }
   if (code === "NOT_FOUND") {
@@ -88,52 +79,47 @@ export function presentError(
       heading: "No longer available",
       message:
         serverMessage ??
-        "This item may have been removed or replaced. Reload the latest page and try again.",
+        "This may have been removed or replaced. Reload and try again.",
     };
   }
   if (code === "CONFLICT" || code === "PRECONDITION_FAILED") {
     return {
-      heading: "The page changed",
-      message:
-        serverMessage ??
-        "Reload the latest version before trying this action again.",
+      heading: "Page out of date",
+      message: serverMessage ?? "Reload the page and try again.",
     };
   }
   if (code === "BAD_REQUEST") {
     return {
       heading: fallback.heading,
-      message:
-        serverMessage ?? "Check the information you entered and try again.",
+      message: serverMessage ?? "Check what you entered and try again.",
     };
   }
   if (code === "TOO_MANY_REQUESTS") {
     return {
-      heading: "Try again shortly",
+      heading: "Too many requests",
       message:
-        serverMessage ??
-        "The service is receiving too many requests. Your work is safe, so wait a moment and retry.",
+        serverMessage ?? "Wait a moment and try again. Your work is safe.",
     };
   }
   if (code === "BAD_GATEWAY" || code === "TIMEOUT") {
     return {
-      heading: "Service temporarily unavailable",
+      heading: "Service unavailable",
       message:
         serverMessage ??
-        "The outside service did not respond. Your work is safe, so try again in a moment.",
+        "The other service did not respond. Wait a moment and try again.",
     };
   }
   if (code === "INTERNAL_SERVER_ERROR") {
     return {
       heading: fallback.heading,
       message:
-        "Mainline could not finish that request. Your saved work is safe. Try again, or reload the page if it keeps happening.",
+        "Mainline could not finish that request. Your saved work is safe. Try again, or reload the page.",
     };
   }
   if (looksLikeNetworkFailure(error)) {
     return {
       heading: "Connection lost",
-      message:
-        "Mainline could not reach the server. Check your connection, then try again.",
+      message: "Could not reach Mainline. Check your connection and try again.",
     };
   }
 
@@ -142,7 +128,7 @@ export function presentError(
 
 export function errorMessage(error: unknown, fallback: string): string {
   return presentError(error, {
-    heading: "Action not completed",
+    heading: "Action failed",
     message: fallback,
   }).message;
 }

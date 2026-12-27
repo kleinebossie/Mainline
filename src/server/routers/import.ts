@@ -1,8 +1,8 @@
-// Import & dashboard API (BUILD.md M2). `sync` runs an on-demand import for the
-// signed-in user; `recentGames` and `latestProfiles` feed the dashboard. The router
-// only orchestrates — the import logic lives in server/import.ts, and no
-// chess/learning decision is made here (L1).
+// Game import: on demand from a linked account, or from pasted PGN.
 
+import { randomUUID } from "node:crypto";
+
+import { parseManualPgnBatch } from "@/integrations/manual-pgn";
 import { runImportForUser } from "@/server/import";
 import {
   ApiCallBudgetExceededError,
@@ -23,6 +23,7 @@ import {
 } from "@/server/manual-import";
 import { captureOperationalEvent } from "@/server/observability";
 import { expectedError } from "@/server/errors";
+import { assertGuestAllowance } from "@/server/guest-rate-limit";
 import { protectedProcedure, publicProcedure, router } from "@/server/trpc";
 
 export function manualImportJobKey(userId: string, now: Date): string {
@@ -44,7 +45,7 @@ async function assertManualImportRequestBudget(
   } catch (error) {
     if (error instanceof ApiCallBudgetExceededError) {
       throw expectedError.tooManyRequests(
-        "Manual PGN checks and imports are limited each hour. Wait, then try again.",
+        "PGN checks and imports are limited each hour. Wait a bit and try again.",
         error,
       );
     }
@@ -70,6 +71,8 @@ export const importRouter = router({
       const userId = ctx.session?.user?.id;
       if (userId) {
         await assertManualImportRequestBudget(ctx.prisma, userId);
+      } else {
+        assertGuestAllowance(ctx, "compute");
       }
       return previewManualPgn(input);
     }),
@@ -79,20 +82,37 @@ export const importRouter = router({
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session?.user?.id;
       if (!userId) {
-        const preview = previewManualPgn(input.pgnText);
+        assertGuestAllowance(ctx, "compute");
+        const preview = parseManualPgnBatch(input.pgnText);
         if (!preview.ok) {
           return { ok: false as const, message: preview.message };
         }
+        // A guest stores the games in the browser, so each one needs its own PGN.
+        const canonical = new Map(
+          preview.entries.flatMap((entry) =>
+            entry.status === "valid"
+              ? [[entry.index, entry.canonicalPgn] as const]
+              : [],
+          ),
+        );
         return {
           ok: true as const,
           totalBytes: preview.totalBytes,
           imported: input.games.length,
           duplicates: 0,
-          entries: input.games.map((g) => ({
-            status: "imported" as const,
-            index: g.index,
-            gameId: `guest_game_${Date.now()}_${g.index}`,
-          })),
+          entries: input.games.flatMap((game) => {
+            const parsed = canonical.get(game.index);
+            return parsed
+              ? [
+                  {
+                    status: "imported" as const,
+                    index: game.index,
+                    gameId: `guest_manual_${randomUUID()}`,
+                    pgn: parsed,
+                  },
+                ]
+              : [];
+          }),
         };
       }
       await assertManualImportRequestBudget(ctx.prisma, userId);
@@ -107,13 +127,13 @@ export const importRouter = router({
       } catch (error) {
         if (error instanceof ManualGameQuotaExceededError) {
           throw expectedError.tooManyRequests(
-            `A manual game library can hold up to ${error.limit} games. Import a smaller batch if space remains.`,
+            `You can store up to ${error.limit} PGN games. Import a smaller batch if you have room.`,
             error,
           );
         }
         if (error instanceof ManualImportContentionError) {
           throw expectedError.tooManyRequests(
-            "Another manual import is still finishing. Wait, then try again.",
+            "Another PGN import is still running. Wait a moment and try again.",
             error,
           );
         }
@@ -126,44 +146,4 @@ export const importRouter = router({
       });
       return result;
     }),
-
-  recentGames: protectedProcedure.query(({ ctx }) =>
-    ctx.prisma.importedGame.findMany({
-      where: { userId: ctx.userId },
-      orderBy: [
-        { playedAt: { sort: "desc", nulls: "last" } },
-        { importedAt: "desc" },
-      ],
-      take: 50,
-      select: {
-        id: true,
-        platform: true,
-        playedAt: true,
-        timeControl: true,
-        color: true,
-        result: true,
-        userRatingAtGame: true,
-        opponentRating: true,
-        opening: true,
-      },
-    }),
-  ),
-
-  // Most recent snapshot per platform (the dashboard shows current ratings).
-  latestProfiles: protectedProcedure.query(async ({ ctx }) => {
-    const snaps = await ctx.prisma.chessProfileSnapshot.findMany({
-      where: { userId: ctx.userId },
-      orderBy: { capturedAt: "desc" },
-      select: {
-        platform: true,
-        capturedAt: true,
-        ratings: true,
-        totalGames: true,
-      },
-    });
-    const latest = new Map<string, (typeof snaps)[number]>();
-    for (const s of snaps)
-      if (!latest.has(s.platform)) latest.set(s.platform, s);
-    return [...latest.values()];
-  }),
 });

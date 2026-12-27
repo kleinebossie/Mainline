@@ -50,7 +50,10 @@ export async function reconcileAnalysisItems(
   clock: Clock,
 ): Promise<void> {
   const pendingAnalyseItems = program.items.filter(
-    (item) => item.activityType === "analyse" && item.status === "pending",
+    (item) =>
+      item.activityType === "analyse" &&
+      // Undoing a skip used to write "todo".
+      (item.status === "pending" || item.status === "todo"),
   );
   if (pendingAnalyseItems.length === 0) return;
 

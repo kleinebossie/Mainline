@@ -3,6 +3,7 @@ import research110Release from "@/methodology/releases/research-1.1.0.json";
 import research120Release from "@/methodology/releases/research-1.2.0.json";
 import research130Release from "@/methodology/releases/research-1.3.0.json";
 import research140Release from "@/methodology/releases/research-1.4.0.json";
+import research150Release from "@/methodology/releases/research-1.5.0.json";
 
 export type MethodologyReleaseChannel = "stub" | "research";
 
@@ -38,8 +39,7 @@ const STUB_RELEASE = freezeMetadata({
   channel: "stub",
   releasedOn: "2026-06-21",
   sourceDocument: "planning/METHODOLOGY.md",
-  summary:
-    "Pre-release initial configuration retained for historic programs.",
+  summary: "Pre-release initial configuration retained for historic programs.",
   retainedBestGuesses: [],
   deliberateStubs: [
     "The complete methodology was not yet released as the active configuration.",
@@ -67,6 +67,9 @@ const RESEARCH_130_RELEASE = freezeMetadata(
 const RESEARCH_140_RELEASE = freezeMetadata(
   research140Release as MethodologyReleaseMetadata,
 );
+const RESEARCH_150_RELEASE = freezeMetadata(
+  research150Release as MethodologyReleaseMetadata,
+);
 
 export const METHODOLOGY_RELEASES: Readonly<
   Record<string, MethodologyReleaseMetadata>
@@ -77,6 +80,7 @@ export const METHODOLOGY_RELEASES: Readonly<
   [RESEARCH_120_RELEASE.version]: RESEARCH_120_RELEASE,
   [RESEARCH_130_RELEASE.version]: RESEARCH_130_RELEASE,
   [RESEARCH_140_RELEASE.version]: RESEARCH_140_RELEASE,
+  [RESEARCH_150_RELEASE.version]: RESEARCH_150_RELEASE,
 });
 
 export function methodologyReleaseFor(

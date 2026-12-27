@@ -28,7 +28,7 @@ const served = {
 
 const generationInput = {
   schemaVersion: 1,
-  methodologyVersion: "research-1.4.0",
+  methodologyVersion: "research-1.5.0",
   assembledAt: 1,
   userId: "raw-user-id",
   band: "b1200_1600",
@@ -84,7 +84,7 @@ function exposure() {
   return {
     id: "raw-exposure-id",
     userId: "raw-user-id",
-    methodologyVersion: "research-1.4.0",
+    methodologyVersion: "research-1.5.0",
     exposedAt: new Date("2026-07-10T00:00:00Z"),
     servedRecommendation: served,
     eligibleAlternatives: {
@@ -192,7 +192,7 @@ describe("controlled observational research export", () => {
       malformedOutcomeEvents: 0,
     });
     expect(result.rows[0]).toMatchObject({
-      methodologyVersion: "research-1.4.0",
+      methodologyVersion: "research-1.5.0",
       constraints: {
         band: "b1200_1600",
         minutesPerDay: 30,

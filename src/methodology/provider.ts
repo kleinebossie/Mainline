@@ -16,10 +16,11 @@ import type {
 } from "@/methodology/schema/config";
 import type { RawGameFeatures } from "@/lib/raw-features";
 import type { BookPosition } from "@/lib/tracker";
+import { expectedScore, ratingOffsetForSuccess } from "@/engine/math/elo";
 import { servoOffset } from "@/engine/math/servo";
 import { fsrsStep, type FsrsGrade, type FsrsState } from "@/engine/math/fsrs";
 import { glickoConfidenceInterval } from "@/engine/math/glicko";
-import { DAY_MS, type Clock } from "@/lib/clock";
+import { DAY_MS } from "@/lib/clock";
 
 export type { FsrsGrade, FsrsState, BookChapter };
 
@@ -1196,6 +1197,24 @@ export function targetPuzzleRating(
     ? d.beginnerSuccessTarget
     : trackCfg.successTarget;
   const target = targetGV.value;
+  const clampTarget = (rating: number) =>
+    Math.round(clamp(rating, d.ratingFloor.value, d.ratingCeil.value));
+  // From research-1.5.0 the user's rating follows their results, so the offset is the one
+  // the success target implies on the Elo scale. Adding the servo would correct twice.
+  if (d.practiceRating) {
+    return {
+      ratingTarget: clampTarget(
+        input.userRating +
+          ratingOffsetForSuccess(target, d.practiceRating.eloScale.value),
+      ),
+      successTarget: target,
+      track: input.track,
+      evidenceGrade: targetGV.grade,
+      evidenceTier: targetGV.tier,
+      citationKey: targetGV.citationKey,
+      flag: targetGV.flag,
+    };
+  }
   const measured = input.recentSuccess ?? target;
   const offset = servoOffset(
     seed,
@@ -1203,11 +1222,8 @@ export function targetPuzzleRating(
     target,
     d.controllerSuccessToRating.value,
   );
-  const ratingTarget = Math.round(
-    clamp(input.userRating + offset, d.ratingFloor.value, d.ratingCeil.value),
-  );
   return {
-    ratingTarget,
+    ratingTarget: clampTarget(input.userRating + offset),
     successTarget: target,
     track: input.track,
     evidenceGrade: targetGV.grade,
@@ -1215,6 +1231,107 @@ export function targetPuzzleRating(
     citationKey: targetGV.citationKey,
     flag: targetGV.flag,
   };
+}
+
+/** One first attempt at a fresh puzzle, oldest first in every history below. */
+export interface PracticeAttempt {
+  puzzleRating: number;
+  themes: readonly string[];
+  correct: boolean;
+}
+
+/**
+ * Seam 5: the current practice level. Folds first attempts into the starting estimate with
+ * a logistic rating update, so difficulty follows results instead of staying at the
+ * onboarding estimate. Returns the level after each attempt, starting value first.
+ */
+export function practiceRatingHistory(
+  input: { startRating: number; attempts: readonly PracticeAttempt[] },
+  cfg: MethodologyConfig,
+): number[] {
+  const p = cfg.difficulty.practiceRating;
+  if (!p) return [input.startRating];
+  const { ratingFloor, ratingCeil } = cfg.difficulty;
+  const levels = [input.startRating];
+  let level = input.startRating;
+  input.attempts.forEach((attempt, index) => {
+    const k =
+      index < p.provisionalAttempts.value
+        ? p.provisionalK.value
+        : p.establishedK.value;
+    const expected = expectedScore(
+      level,
+      attempt.puzzleRating,
+      p.eloScale.value,
+    );
+    level = clamp(
+      level + k * ((attempt.correct ? 1 : 0) - expected),
+      ratingFloor.value,
+      ratingCeil.value,
+    );
+    levels.push(level);
+  });
+  return levels;
+}
+
+export function practiceRating(
+  input: { startRating: number; attempts: readonly PracticeAttempt[] },
+  cfg: MethodologyConfig,
+): number {
+  return Math.round(practiceRatingHistory(input, cfg).at(-1)!);
+}
+
+/**
+ * Seam 5: the tactical themes for one pattern block. The band's practice structure sets how
+ * many themes appear. Themes trained longest ago and missed most often come first. A theme
+ * that a measured weakness asked for always leads. Returns [] for releases without rotation.
+ */
+export function selectPracticeThemes(
+  input: {
+    band: Band;
+    structure: PracticeStructureKind;
+    attempts: readonly PracticeAttempt[];
+    requiredTheme?: string | null;
+  },
+  cfg: MethodologyConfig,
+): string[] {
+  const rotation = cfg.difficulty.themeRotation;
+  const pool = rotation?.poolByBand[input.band]?.value;
+  if (!rotation || !pool) return [];
+
+  const ranked = pool
+    .map((theme, order) => {
+      let trials = 0;
+      let misses = 0;
+      let attemptsSince = input.attempts.length;
+      input.attempts.forEach((attempt, index) => {
+        if (!attempt.themes.includes(theme)) return;
+        trials += 1;
+        if (!attempt.correct) misses += 1;
+        attemptsSince = input.attempts.length - 1 - index;
+      });
+      const staleness =
+        trials === 0 ? 1 : attemptsSince / input.attempts.length;
+      // Laplace smoothing keeps one lucky or unlucky puzzle from deciding the order.
+      const missRate = (misses + 1) / (trials + 2);
+      return {
+        theme,
+        order,
+        score:
+          rotation.stalenessWeight.value * staleness +
+          rotation.missWeight.value * missRate,
+      };
+    })
+    .sort((a, b) => b.score - a.score || a.order - b.order)
+    .map((entry) => entry.theme);
+
+  const ordered = input.requiredTheme
+    ? [
+        input.requiredTheme,
+        ...ranked.filter((theme) => theme !== input.requiredTheme),
+      ]
+    : ranked;
+  return ordered.slice(0, rotation.themesPerBlock[input.structure].value);
 }
 
 /** Seam 5 — the practice structure for a band (blocked → interleaved as load tolerance
@@ -2092,16 +2209,6 @@ function gameAnalysisRuntime(cfg: MethodologyConfig) {
   return runtime;
 }
 
-function gameSelectionScoring(cfg: MethodologyConfig) {
-  const scoring = cfg.gameAnalysis.selectionScoring;
-  if (!scoring) {
-    throw new Error(
-      "Methodology config is missing game-selection scoring data",
-    );
-  }
-  return scoring;
-}
-
 export interface GameInput {
   id: string;
   pgn: string;
@@ -2129,408 +2236,10 @@ export interface CriticalMoment {
   maxAcceptableWinProbDrop: number;
 }
 
-export interface EngineLine {
-  pv: string[];
-  depth: number;
-  evaluation: number;
-  mate: boolean;
-}
-
-export interface FilteredLine extends EngineLine {
-  visible: boolean;
-  reason: string;
-  humanAlternative?: EngineLine;
-}
-
-export interface SRSPuzzle {
-  ply: number;
-  fen: string;
-  cpLoss: number;
-  movePlayed?: string;
-  alternativeMove?: string;
-}
-
 export interface AnalysisSession {
-  calibrationPrompt: string;
-  analysisUnlockDelay: number;
-  tiltBlocked: boolean;
   criticalMoments: CriticalMoment[];
-  rplFilteredLines: FilteredLine[];
-  srsPuzzles: SRSPuzzle[];
-  gameSelectionRatio: { win: number; loss: number };
-  /** Failed attempts allowed before the player may reveal the engine's moves (Seam 4 §Step
-   *  2/3 — the desirable-difficulty dosage; config-driven, L1). */
+  /** Failed attempts allowed before the player may reveal the engine's moves. */
   revealAfterMisses: number;
-}
-
-export interface RecentGame {
-  id: string;
-  result: "win" | "loss" | "draw" | string | null;
-  color: "w" | "b" | string | null;
-  playedAt: Date | string | number;
-  rawFeatures?: RawGameFeatures | null;
-}
-
-export interface SuggestedGame {
-  gameId: string;
-  score: number;
-  suggestedReason: string;
-  isWinRatioMatch: boolean;
-  result: "win" | "loss" | "draw" | string | null;
-}
-
-export interface RecentResult {
-  playedAt: Date | string | number;
-  result: "win" | "loss" | "draw" | string | null;
-}
-
-export interface TiltState {
-  tilted: boolean;
-  reason?: string;
-}
-
-/**
- * Seam 4.1 — detect tilt based on per-band rules (losses in time, losses in row, rating decline).
- * Pure and deterministic (L2).
- */
-export function detectTilt(
-  recentResults: readonly RecentResult[],
-  band: Band,
-  clock: Clock,
-  cfg: MethodologyConfig,
-): TiltState {
-  const emotional = cfg.gameAnalysis.emotionalCalibration;
-  if (
-    !emotional.enabled.value ||
-    !cfg.gameAnalysis.tiltPreventionEnabled.value
-  ) {
-    return { tilted: false };
-  }
-
-  const bandCfg = emotional.perBand[band];
-  if (!bandCfg) {
-    return { tilted: false };
-  }
-
-  const trigger = bandCfg.tiltTrigger.value;
-  if (trigger.kind === "none") {
-    return { tilted: false };
-  }
-
-  // Sort descending: most recent game first
-  const sorted = [...recentResults].sort((a, b) => {
-    const tA = new Date(a.playedAt).getTime();
-    const tB = new Date(b.playedAt).getTime();
-    return tB - tA;
-  });
-  const runtime = gameAnalysisRuntime(cfg);
-
-  if (trigger.kind === "losses_in_row") {
-    const countNeeded = trigger.count ?? runtime.lossesInRowCount.value;
-    if (sorted.length < countNeeded) {
-      return { tilted: false };
-    }
-    // Check if the most recent N games are all losses
-    const consecutiveLosses = sorted
-      .slice(0, countNeeded)
-      .filter((r) => r.result === "loss");
-    if (consecutiveLosses.length === countNeeded) {
-      return {
-        tilted: true,
-        reason: `Loss-chasing cooldown active after ${countNeeded} consecutive losses. Take a break!`,
-      };
-    }
-  } else if (trigger.kind === "losses_in_time") {
-    const countNeeded = trigger.count ?? runtime.lossesInRowCount.value;
-    const windowMs = trigger.timeWindowMs ?? runtime.lossesInTimeWindowMs.value;
-    const now = clock.now();
-    const cutoff = now - windowMs;
-
-    const recentLosses = sorted.filter((r) => {
-      const t = new Date(r.playedAt).getTime();
-      return t >= cutoff && r.result === "loss";
-    });
-
-    if (recentLosses.length >= countNeeded) {
-      return {
-        tilted: true,
-        reason: `Loss-chasing cooldown active after ${recentLosses.length} losses in the last hour. Take a break!`,
-      };
-    }
-  } else if (trigger.kind === "performance_decline") {
-    const threshold =
-      trigger.declineThreshold ?? runtime.performanceDeclineThreshold.value;
-    const recentWindowSize = runtime.performanceRecentWindowGames.value;
-    const baselineWindowSize = runtime.performanceBaselineWindowGames.value;
-    const minimumSampleGames = runtime.performanceMinimumSampleGames.value;
-
-    const recentGames = sorted.slice(0, recentWindowSize);
-    const baselineGames = sorted.slice(
-      recentWindowSize,
-      recentWindowSize + baselineWindowSize,
-    );
-
-    // Only assess if we have enough games in both groups to be statistically sound
-    if (
-      recentGames.length >= minimumSampleGames &&
-      baselineGames.length >= minimumSampleGames
-    ) {
-      const winRate = (games: readonly RecentResult[]): number => {
-        const wins = games.filter((g) => g.result === "win").length;
-        const draws = games.filter((g) => g.result === "draw").length;
-        return (wins + 0.5 * draws) / games.length;
-      };
-
-      const recentWinRate = winRate(recentGames);
-      const baselineWinRate = winRate(baselineGames);
-
-      if (baselineWinRate - recentWinRate >= threshold) {
-        return {
-          tilted: true,
-          reason: `Performance decline detected. Win rate dropped by ${Math.round((baselineWinRate - recentWinRate) * 100)}%. Take a break!`,
-        };
-      }
-    }
-  }
-
-  return { tilted: false };
-}
-
-/** Helper function to score a game based on learning opportunities. */
-function scoreGameForAnalysis(
-  game: RecentGame,
-  cfg: MethodologyConfig,
-): number {
-  if (!game.rawFeatures) return 0;
-  const isUserPly = (ply: number): boolean => {
-    return game.color === "w" ? ply % 2 === 1 : ply % 2 === 0;
-  };
-
-  const evals = game.rawFeatures.moveEvals || [];
-  const scoring = gameSelectionScoring(cfg);
-  let score = 0;
-
-  if (game.result === "win") {
-    // Look for conversion opportunities: won, but had mistakes/blunders
-    for (const m of evals) {
-      if (
-        isUserPly(m.ply) &&
-        m.cpLoss >= scoring.winMoveCpLossThreshold.value
-      ) {
-        score += m.cpLoss;
-      }
-    }
-    if (game.rawFeatures.conversion?.reachedWinningPlus) {
-      score += scoring.winConversionBonus.value;
-    }
-  } else if (game.result === "loss") {
-    // Look for clear learning moments: critical blunders
-    for (const m of evals) {
-      if (
-        isUserPly(m.ply) &&
-        m.cpLoss >= scoring.lossMoveCpLossThreshold.value
-      ) {
-        score += m.cpLoss;
-      }
-    }
-  } else {
-    // Draw: check for blunders or failed conversion
-    for (const m of evals) {
-      if (
-        isUserPly(m.ply) &&
-        m.cpLoss >= scoring.drawMoveCpLossThreshold.value
-      ) {
-        score += m.cpLoss;
-      }
-    }
-    if (
-      game.rawFeatures.conversion?.reachedWinningPlus &&
-      !game.rawFeatures.conversion?.converted
-    ) {
-      score += scoring.drawFailedConversionBonus.value;
-    }
-  }
-
-  return score;
-}
-
-/**
- * Seam 4.1 — select and suggest recent games for analysis, enforcing the per-band win:loss ratios.
- * Pure and deterministic (L2).
- */
-export function selectGamesForAnalysis(
-  recentGames: readonly RecentGame[],
-  band: Band,
-  cfg: MethodologyConfig,
-): SuggestedGame[] {
-  const selection = cfg.gameAnalysis.gameSelection;
-  if (!selection.enabled.value) {
-    return [];
-  }
-
-  const bandCfg = selection.perBand[band];
-  if (!bandCfg) {
-    return [];
-  }
-
-  const winRatio = bandCfg.winRatio.value;
-
-  const wins = recentGames.filter((g) => g.result === "win");
-  // Non-wins (losses and draws) are grouped for success-biased selection
-  const nonWins = recentGames.filter((g) => g.result !== "win");
-
-  const scoredWins = wins
-    .map((g) => ({ game: g, score: scoreGameForAnalysis(g, cfg) }))
-    .sort((a, b) => b.score - a.score);
-
-  const scoredNonWins = nonWins
-    .map((g) => ({ game: g, score: scoreGameForAnalysis(g, cfg) }))
-    .sort((a, b) => b.score - a.score);
-
-  const maxSuggestions = gameSelectionScoring(cfg).maxSuggestions.value;
-  const targetWinsCount = Math.round(maxSuggestions * winRatio);
-  const targetLossesCount = maxSuggestions - targetWinsCount;
-
-  const selected: SuggestedGame[] = [];
-  let winIdx = 0;
-  let lossIdx = 0;
-
-  // 1. Fill up to target counts with the best available games
-  while (
-    selected.length < maxSuggestions &&
-    winIdx < scoredWins.length &&
-    selected.filter((g) => g.result === "win").length < targetWinsCount
-  ) {
-    const item = scoredWins[winIdx]!;
-    selected.push({
-      gameId: item.game.id,
-      score: item.score,
-      suggestedReason: `Success reinforcement: ${bandCfg.focusDescription.value}`,
-      isWinRatioMatch: true,
-      result: "win",
-    });
-    winIdx++;
-  }
-
-  while (
-    selected.length < maxSuggestions &&
-    lossIdx < scoredNonWins.length &&
-    selected.filter((g) => g.result !== "win").length < targetLossesCount
-  ) {
-    const item = scoredNonWins[lossIdx]!;
-    selected.push({
-      gameId: item.game.id,
-      score: item.score,
-      suggestedReason: `Learning moment: ${bandCfg.focusDescription.value}`,
-      isWinRatioMatch: true,
-      result: item.game.result,
-    });
-    lossIdx++;
-  }
-
-  // 2. Backfill with wins if we have slots left
-  while (selected.length < maxSuggestions && winIdx < scoredWins.length) {
-    const item = scoredWins[winIdx]!;
-    selected.push({
-      gameId: item.game.id,
-      score: item.score,
-      suggestedReason: `Additional won game for conversion review`,
-      isWinRatioMatch: false,
-      result: "win",
-    });
-    winIdx++;
-  }
-
-  // 3. Backfill with non-wins if we have slots left
-  while (selected.length < maxSuggestions && lossIdx < scoredNonWins.length) {
-    const item = scoredNonWins[lossIdx]!;
-    selected.push({
-      gameId: item.game.id,
-      score: item.score,
-      suggestedReason: `Additional game for error review`,
-      isWinRatioMatch: false,
-      result: item.game.result,
-    });
-    lossIdx++;
-  }
-
-  return selected;
-}
-
-/**
- * Seam 3 §(d) — Applies RPL filtering to engine lines. The per-band visible-error threshold
- * is read from config (`visibleErrorThresholdCp`, a graded leaf): a line is shown only when
- * it is a forced mate or its swing clears the band's threshold — sub-threshold swings are
- * noise/positional subtleties beyond that band's Region of Proximal Learning. A threshold of
- * 0 (top bands) shows everything. The graded entropy window flags chaotic positions in the
- * `reason`. Pure and deterministic (L2); no hardcoded band logic or thresholds.
- */
-export function filterEngineLines(
-  lines: readonly EngineLine[],
-  band: Band,
-  cfg: MethodologyConfig,
-): FilteredLine[] {
-  const rpl = cfg.gameAnalysis.rplFiltering;
-  const bandCfg = rpl.enabled.value ? rpl.perBand[band] : undefined;
-
-  // Filtering disabled or band unknown → surface every line untouched.
-  if (!bandCfg) {
-    return lines.map((l) => ({
-      pv: [...l.pv],
-      depth: l.depth,
-      evaluation: l.evaluation,
-      mate: l.mate,
-      visible: true,
-      reason: "",
-    }));
-  }
-
-  const thresholdCp = bandCfg.visibleErrorThresholdCp.value;
-
-  // Chaotic if ≥2 non-mate lines fall within the entropy window of the best non-mate line.
-  const nonMate = lines.filter((l) => !l.mate);
-  const top = nonMate[0];
-  const chaotic =
-    top !== undefined &&
-    nonMate.filter(
-      (l) =>
-        Math.abs(l.evaluation - top.evaluation) <=
-        gameAnalysisRuntime(cfg).entropyWindowCp.value,
-    ).length >= 2;
-
-  const out: FilteredLine[] = lines.map((line) => {
-    const visible = line.mate || Math.abs(line.evaluation) >= thresholdCp;
-    let reason = "";
-    if (!visible) {
-      reason = `Below the ${thresholdCp}cp visibility threshold for this level; beyond your Region of Proximal Learning.`;
-    } else if (chaotic) {
-      reason =
-        "Position is high-entropy (chaotic): several moves are nearly equal.";
-    }
-    return {
-      pv: [...line.pv],
-      depth: line.depth,
-      evaluation: line.evaluation,
-      mate: line.mate,
-      visible,
-      reason,
-    };
-  });
-
-  // If the engine's top line is hidden, point to the best visible line as a human alternative.
-  if (out.length > 0 && !out[0]!.visible) {
-    const alternative = out.find((l) => l.visible);
-    if (alternative) {
-      out[0]!.humanAlternative = {
-        pv: [...alternative.pv],
-        depth: alternative.depth,
-        evaluation: alternative.evaluation,
-        mate: alternative.mate,
-      };
-    }
-  }
-
-  return out;
 }
 
 /**
@@ -2553,44 +2262,13 @@ export function gameSelectionRatioFor(
   };
 }
 
-/**
- * Seam 4.1 — Orchestrates the 5 steps of the game analysis protocol.
- * Pure and deterministic (L2).
- */
+/** The positions of a game that are worth another try at this level. Pure (L2). */
 export function gameAnalysisProtocol(
   game: GameInput,
   band: Band,
   cfg: MethodologyConfig,
-  options?: {
-    recentResults?: readonly RecentResult[];
-    clock?: Clock;
-  },
 ): AnalysisSession {
-  // Step 1: Calibration
-  const calibration = cfg.gameAnalysis.emotionalCalibration;
-  const calibrationPrompt =
-    calibration.enabled.value && calibration.perBand[band]
-      ? calibration.perBand[band]!.reflectionPrompt.value
-      : "";
-  const analysisUnlockDelay =
-    calibration.enabled.value && calibration.perBand[band]
-      ? calibration.perBand[band]!.analysisUnlockDelayMs.value
-      : 0;
-
-  // Tilt Detection
-  let tiltBlocked = false;
-  if (options?.recentResults && options?.clock) {
-    tiltBlocked = detectTilt(
-      options.recentResults,
-      band,
-      options.clock,
-      cfg,
-    ).tilted;
-  }
-
-  // Step 2 & 3: Active Reproduction & RPL Filtering
   const criticalMoments: CriticalMoment[] = [];
-  const srsPuzzles: SRSPuzzle[] = [];
 
   const rpl = cfg.gameAnalysis.rplFiltering;
   const reproduction = cfg.gameAnalysis.activeReproduction.perBand[band];
@@ -2687,32 +2365,11 @@ export function gameAnalysisProtocol(
         ),
         maxAcceptableWinProbDrop,
       });
-
-      // Step 4: SRS Puzzles
-      if (cfg.gameAnalysis.srsIntegration.enabled.value && fen) {
-        srsPuzzles.push({
-          ply: moment.ply,
-          fen,
-          cpLoss: moment.cpLoss,
-        });
-      }
     }
   }
 
-  // Step 5: Game Selection
-  const selection = cfg.gameAnalysis.gameSelection.perBand[band];
-  const gameSelectionRatio = selection
-    ? { win: selection.winRatio.value, loss: selection.lossRatio.value }
-    : { win: 0.5, loss: 0.5 };
-
   return {
-    calibrationPrompt,
-    analysisUnlockDelay,
-    tiltBlocked,
     criticalMoments,
-    rplFilteredLines: [], // Release engine lines when evaluated client-side
-    srsPuzzles,
-    gameSelectionRatio,
     revealAfterMisses:
       cfg.gameAnalysis.activeReproduction.revealAfterMisses.value,
   };

@@ -33,15 +33,16 @@
     --focus: var(--evergreen);
 
     /* Board tokens */
-    --board-light: #E7ECE4;
-    --board-dark: #7B9B8A;
+    --board-light: #e7ece4;
+    --board-dark: #7b9b8a;
+    --board-mark: rgba(35, 48, 43, 0.32);
     --board-highlight: rgba(46, 107, 80, 0.26);
     --board-correct: rgba(46, 107, 80, 0.35);
     --board-mistake: rgba(168, 69, 47, 0.35);
 
     /* Evidence grade ramp (chess annotation grammar) */
     --grade-a: var(--evergreen);
-    --grade-b: 153 35% 42%;
+    --grade-b: 178 45% 27%;
     --grade-c: var(--amber);
     --grade-d: var(--clay);
 
@@ -93,11 +94,12 @@
     --focus: var(--evergreen);
 
     /* Board tokens (Dark) */
-    --board-light: #4A565C;
-    --board-dark: #273731;
+    --board-light: #a3b3aa;
+    --board-dark: #587565;
+    --board-mark: rgba(18, 26, 22, 0.42);
     --board-highlight: rgba(74, 155, 118, 0.35);
-    --board-correct: rgba(74, 155, 118, 0.40);
-    --board-mistake: rgba(224, 109, 83, 0.40);
+    --board-correct: rgba(74, 155, 118, 0.4);
+    --board-mistake: rgba(224, 109, 83, 0.4);
 
     /* Evidence grade ramp (Dark) */
     --grade-a: var(--evergreen);
@@ -161,86 +163,6 @@
   }
 }
 
-@layer components {
-  /* The eyebrow: a small mono label that names a section like a notation header. */
-  .eyebrow {
-    @apply text-graphite font-mono text-[0.7rem] font-medium uppercase leading-tight;
-    letter-spacing: 0.18em;
-  }
-
-  /* Choice controls share one hit area and a visible group focus state. */
-  .choice-control {
-    @apply text-ink flex min-h-10 cursor-pointer items-center gap-3 rounded-md px-2 py-1.5 font-sans text-sm transition-colors hover:bg-ink/[0.035] focus-within:bg-paper-raised focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-paper;
-  }
-  .choice-control input {
-    @apply border-input accent-evergreen h-4 w-4 shrink-0 bg-paper-raised;
-  }
-
-  /*
-    The eval-gutter: the recurring structural device. A thin vertical bar on the leading
-    edge of a card, tinted by the item's evidence grade, like the engine eval bar beside an
-    analysis line. Structure encodes evidence (VISION section 2).
-  */
-  .eval-gutter {
-    position: relative;
-    overflow: hidden;
-    transition:
-      transform 160ms ease,
-      box-shadow 160ms ease,
-      border-color 160ms ease,
-      background-color 160ms ease;
-  }
-  .eval-gutter::before {
-    content: "";
-    position: absolute;
-    inset: 0 auto 0 0;
-    width: 3px;
-    background: var(--gutter, hsl(var(--line)));
-    transition: width 160ms ease;
-  }
-  .eval-gutter:hover::before {
-    width: 5px;
-  }
-  .eval-gutter:hover {
-    border-color: hsl(var(--ink) / 0.15);
-    background-color: hsl(var(--paper-raised) / 0.98);
-    transform: translateY(-1px);
-    box-shadow:
-      0 4px 12px -2px hsl(var(--ink) / 0.05),
-      0 1px 2px hsl(var(--ink) / 0.03);
-  }
-  .dark .eval-gutter:hover {
-    border-color: hsl(var(--line) / 1.5);
-    background-color: hsl(var(--paper-raised) / 1.04);
-  }
-  .eval-gutter[data-grade="A"] {
-    --gutter: hsl(var(--grade-a));
-  }
-  .eval-gutter[data-grade="B"] {
-    --gutter: hsl(var(--grade-b));
-  }
-  .eval-gutter[data-grade="C"] {
-    --gutter: hsl(var(--grade-c));
-  }
-  .eval-gutter[data-grade="D"] {
-    --gutter: hsl(var(--grade-d));
-  }
-  .eval-gutter[data-provisional="true"]::before {
-    /* Placeholder or thin evidence reads as a dashed, unresolved bar, never solid fact */
-    background: repeating-linear-gradient(
-      hsl(var(--grade-c)) 0 5px,
-      transparent 5px 9px
-    );
-  }
-
-  /* Header block representing today's entry */
-  .focus-card {
-    position: relative;
-    border-left-width: 3px !important;
-    border-left-color: hsl(var(--evergreen)) !important;
-  }
-}
-
 @layer utilities {
   /* Page load settle animation, used quietly */
   @keyframes settle-in {
@@ -277,15 +199,6 @@
     .loading-slide,
     .animate-spin {
       animation: none;
-    }
-    .eval-gutter {
-      transition: none;
-      transform: none !important;
-      box-shadow: none !important;
-    }
-    .eval-gutter::before,
-    .eval-gutter:hover::before {
-      transition: none;
     }
   }
 }

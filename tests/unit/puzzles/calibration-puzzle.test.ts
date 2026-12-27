@@ -135,7 +135,6 @@ describe("calibration-puzzle test", () => {
       lichessPuzzle: { findMany: async () => [] },
     } as unknown as PrismaClient;
 
-
     const state = await getCalibrationState(db, "historic-user");
 
     expect(state.completed).toBe(false);

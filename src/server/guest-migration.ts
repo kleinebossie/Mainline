@@ -1,261 +1,254 @@
-// Guest session migration procedure (BETA_PRIORITIZATION_PLAN.md §3.3).
-// Imports guest baseline, constraints, program items, and activity events into PostgreSQL upon OAuth sign-in.
+// Moves the training a visitor did in this browser into their new account. It only fills
+// gaps: an account that already has a plan, an estimate, or a connection keeps its own.
 
-import { z } from "zod";
-import type { PrismaClient, Prisma } from "@prisma/client";
-import { loadMethodology } from "@/methodology";
+import type { Prisma, PrismaClient } from "@prisma/client";
+import type { z } from "zod";
 
-export const guestMigrationInputSchema = z.object({
-  baseline: z
-    .object({
-      username: z.string().optional(),
-      platform: z.enum(["lichess", "chesscom"]).optional(),
-      tacticalRatingEstimate: z.number().int().optional(),
-      uncertainty: z.number().int().optional(),
-      topBlindspot: z.string().optional(),
-    })
-    .nullable()
-    .optional(),
-  constraints: z
-    .object({
-      minutesPerDay: z.number().int().min(5).max(180),
-      daysPerWeek: z.number().int().min(1).max(7),
-      formatPrefs: z.object({
-        formats: z.array(z.string()),
-        preferredVariety: z.boolean().optional(),
-        targetFocus: z.enum(["online", "otb", "hybrid"]).default("online"),
-      }),
-      goals: z.array(z.string()).optional(),
-      ownedResources: z.array(z.any()).optional(),
-    })
-    .nullable()
-    .optional(),
-  program: z
-    .object({
-      methodologyVersion: z.string(),
-      items: z.array(
-        z.object({
-          id: z.string().optional(),
-          orderIndex: z.number().int(),
-          activityId: z.string(),
-          activityType: z.string(),
-          label: z.string().optional(),
-          params: z.record(z.unknown()).optional(),
-          dimensionsTargeted: z.array(z.string()).optional(),
-          rationaleKey: z.string().optional(),
-          rationaleText: z.string().optional(),
-          evidenceGrade: z.string().optional(),
-          evidenceTier: z.number().int().optional(),
-          citationKey: z.string().optional(),
-          confidence: z.string().optional(),
-          soften: z.boolean().optional(),
-          status: z.enum(["pending", "done", "skipped"]).default("pending"),
-        }),
-      ),
-    })
-    .nullable()
-    .optional(),
-  activityEvents: z
-    .array(
-      z.object({
-        type: z.string(),
-        occurredAt: z.string(),
-        programItemId: z.string().optional(),
-        payload: z.record(z.unknown()),
-      }),
-    )
-    .optional(),
-});
+import { lockUserProgramMutation } from "@/db/user-mutation-lock";
+import { systemClock, type Clock } from "@/lib/clock";
+import type { guestMigrationInputSchema } from "@/lib/guest-training";
+import {
+  loadMethodology,
+  rationaleFor,
+  type MethodologyConfig,
+} from "@/methodology";
+import { replayGuestHistory } from "@/server/guest-training";
+import { captureOperationalEvent } from "@/server/observability";
+import { isOnboardingComplete } from "@/server/onboarding";
+import { upsertPracticeItem } from "@/db/practice";
+import { generateAndSaveProgram, startOfDayUTC } from "@/server/program";
 
-export type GuestMigrationInput = z.infer<typeof guestMigrationInputSchema>;
+type Input = z.output<typeof guestMigrationInputSchema>;
+
+const json = (value: unknown) => value as Prisma.InputJsonValue;
 
 export interface GuestMigrationResult {
-  success: boolean;
   itemsMigrated: number;
   hasAssessment: boolean;
   hasConstraints: boolean;
 }
 
-/**
- * Atomically migrate guest onboarding data to the authenticated user account.
- */
+/** Today's finished blocks. The evidence text comes from the config, not from the browser. */
+function closedBlockRows(
+  blocks: Input["closedBlocks"],
+  date: Date,
+  cfg: MethodologyConfig,
+) {
+  return blocks.flatMap((block) => {
+    const activity = cfg.activities.find(
+      (candidate) =>
+        candidate.id === block.activityId &&
+        candidate.activityType === block.activityType,
+    );
+    if (!activity) return [];
+    const rationale = rationaleFor(activity.rationaleKey, cfg);
+    return [
+      {
+        date,
+        activityId: activity.id,
+        activityType: activity.activityType,
+        params: json({ ...block.params, dueItemRefs: block.dueItemRefs }),
+        dimensionsTargeted: activity.dimensions,
+        rationaleKey: activity.rationaleKey,
+        rationaleText: rationale.value,
+        evidenceGrade: rationale.grade,
+        evidenceTier: rationale.tier,
+        citationKey: rationale.citationKey,
+        confidence: "low",
+        soften: rationale.soften,
+        status: block.status,
+      },
+    ];
+  });
+}
+
 export async function migrateGuestSession(
   db: PrismaClient,
   userId: string,
-  input: GuestMigrationInput,
+  input: Input,
+  clock: Clock = systemClock,
 ): Promise<GuestMigrationResult> {
   const cfg = loadMethodology();
-  const methodologyVersion = input.program?.methodologyVersion ?? cfg.version;
+  const now = clock.now();
+  const today = startOfDayUTC(now);
+  const { known, level, schedule } = await replayGuestHistory(
+    db,
+    input,
+    cfg,
+    clock,
+  );
+  const positions = new Map(
+    Object.values(cfg.endgameCurriculum.positionsByBand)
+      .flat()
+      .map((position) => [position.id, position]),
+  );
 
-  return await db.$transaction(async (tx) => {
-    let hasAssessment = false;
-    let hasConstraints = false;
+  const result = await db.$transaction(
+    async (tx) => {
+      await lockUserProgramMutation(tx, userId);
 
-    // 1. Connect Platform if username was analyzed on homepage.
-    if (input.baseline?.username && input.baseline.platform) {
-      const platform = input.baseline.platform;
-      const username = input.baseline.username;
-
-      const existingConn = await tx.platformConnection.findFirst({
-        where: { userId, platform },
+      const constraintCount = await tx.constraintSet.count({
+        where: { userId },
       });
-
-      if (!existingConn) {
-        await tx.platformConnection.create({
+      const { constraints } = input;
+      if (constraints && constraintCount === 0) {
+        await tx.constraintSet.create({
           data: {
             userId,
-            platform,
-            externalUsername: username,
-            status: "active",
+            minutesPerDay: constraints.minutesPerDay,
+            daysPerWeek: constraints.daysPerWeek,
+            goals: json(constraints.goals),
+            ownedResources: json(constraints.ownedResources),
+            formatPrefs: json(constraints.formatPrefs),
+            sessionStyle: json(constraints.sessionStyle),
+            isCurrent: true,
+            version: 1,
           },
         });
       }
 
-      await tx.user.update({
-        where: { id: userId },
-        data: { primaryPlatform: platform },
-      });
-    }
-
-    // 2. Upsert Tactical Baseline Assessment.
-    if (input.baseline) {
-      hasAssessment = true;
-      const rating = input.baseline.tacticalRatingEstimate ?? 1450;
-      const uncertainty = input.baseline.uncertainty ?? 180;
-
-      await tx.assessment.upsert({
-        where: { userId },
-        create: {
-          userId,
-          completedAt: new Date(),
-          calibrationResponses: [],
-          tacticalRatingEstimate: rating,
-          uncertainty,
-          methodologyVersion,
-        },
-        update: {
-          completedAt: new Date(),
-          tacticalRatingEstimate: rating,
-          uncertainty,
-          methodologyVersion,
-        },
-      });
-    }
-
-    // 3. Upsert User Constraints.
-    if (input.constraints) {
-      hasConstraints = true;
-      await tx.constraintSet.updateMany({
-        where: { userId, isCurrent: true },
-        data: { isCurrent: false },
-      });
-
-      const goalsJson = (input.constraints.goals ?? ["tactics"]).map((g) => ({
-        kind: g,
-        label: g,
-      }));
-
-      await tx.constraintSet.create({
-        data: {
-          userId,
-          minutesPerDay: input.constraints.minutesPerDay,
-          daysPerWeek: input.constraints.daysPerWeek,
-          goals: goalsJson as unknown as Prisma.InputJsonValue,
-          formatPrefs: {
-            formats: input.constraints.formatPrefs.formats,
-            preferredVariety: Boolean(
-              input.constraints.formatPrefs.preferredVariety,
-            ),
-            targetFocus: input.constraints.formatPrefs.targetFocus ?? "online",
-          } as unknown as Prisma.InputJsonValue,
-          ownedResources: (input.constraints.ownedResources ??
-            []) as unknown as Prisma.InputJsonValue,
-          isCurrent: true,
-          version: 1,
-        },
-      });
-    }
-
-    // 4. Import Program and ProgramItems.
-    let itemsMigrated = 0;
-    if (input.program && input.program.items.length > 0) {
-      await tx.program.updateMany({
-        where: { userId, status: "active" },
-        data: { status: "superseded" },
-      });
-
-      const newProgram = await tx.program.create({
-        data: {
-          userId,
-          methodologyVersion,
-          status: "active",
-          generationInput: {
-            source: "guest_migration",
-          } as unknown as Prisma.InputJsonValue,
-        },
-      });
-
-      const idMap = new Map<string, string>();
-
-      for (const item of input.program.items) {
-        const createdItem = await tx.programItem.create({
-          data: {
-            programId: newProgram.id,
-            date: new Date(),
-            orderIndex: item.orderIndex,
-            activityId: item.activityId,
-            activityType: item.activityType,
-            params: (item.params ?? {}) as unknown as Prisma.InputJsonValue,
-            dimensionsTargeted: item.dimensionsTargeted ?? [],
-            rationaleKey: item.rationaleKey ?? "blunder_rate_weakness",
-            rationaleText:
-              item.rationaleText ??
-              "Personalized based on your blunder analysis.",
-            evidenceGrade: item.evidenceGrade ?? "A",
-            evidenceTier: item.evidenceTier ?? 1,
-            citationKey: item.citationKey ?? "de_groot_1965",
-            confidence: item.confidence ?? "high",
-            soften: Boolean(item.soften),
-            status: item.status,
-          },
+      for (const { platform, externalUsername, ratings } of input.connections) {
+        const key = { userId_platform: { userId, platform } };
+        if (await tx.platformConnection.findUnique({ where: key })) continue;
+        await tx.platformConnection.create({
+          data: { userId, platform, externalUsername, status: "active" },
         });
-        itemsMigrated += 1;
-        if (item.id) {
-          idMap.set(item.id, createdItem.id);
-        }
-      }
-
-      // 5. Import ActivityEvents if present.
-      if (input.activityEvents && input.activityEvents.length > 0) {
-        for (const evt of input.activityEvents) {
-          const mappedItemId = evt.programItemId
-            ? idMap.get(evt.programItemId)
-            : undefined;
-          await tx.activityEvent.create({
+        if (Object.keys(ratings).length > 0) {
+          await tx.chessProfileSnapshot.create({
             data: {
               userId,
-              programItemId: mappedItemId,
-              type: evt.type,
-              occurredAt: new Date(evt.occurredAt),
-              payload: evt.payload as unknown as Prisma.InputJsonValue,
-              source: "user",
+              platform,
+              capturedAt: new Date(now),
+              ratings: json(ratings),
+              totalGames: 0,
+              raw: {},
             },
           });
         }
       }
+      const primary = input.connections[0]?.platform;
+      if (primary) {
+        await tx.user.updateMany({
+          where: { id: userId, primaryPlatform: null },
+          data: { primaryPlatform: primary },
+        });
+      }
+
+      // The estimate already includes the attempts below, so it counts from now on.
+      const assessment = await tx.assessment.findUnique({ where: { userId } });
+      const hasEstimate = input.calibration !== null || known.length > 0;
+      if (hasEstimate && !assessment?.completedAt) {
+        const estimate = {
+          completedAt: new Date(now),
+          calibrationResponses: [],
+          tacticalRatingEstimate: Math.round(level),
+          uncertainty: Math.round(
+            input.calibration?.uncertainty ??
+              cfg.assessment.calibration.uncertaintyBase.value,
+          ),
+          methodologyVersion: cfg.version,
+        };
+        await tx.assessment.upsert({
+          where: { userId },
+          create: { userId, ...estimate },
+          update: estimate,
+        });
+      }
+
+      const practiceItemIds = new Map<string, string>();
+      for (const { itemRef, itemType } of schedule) {
+        const position =
+          itemType === "endgame" ? positions.get(itemRef) : undefined;
+        if (!position) continue;
+        const item = await upsertPracticeItem(tx, {
+          userId,
+          kind: "endgame",
+          fen: position.fen,
+          solutionLine: [],
+          sourceRef: `endgame:${position.id}`,
+          methodologyKey: position.id,
+        });
+        practiceItemIds.set(position.id, item.id);
+      }
+      await tx.scheduleState.createMany({
+        skipDuplicates: true,
+        data: schedule.map((state) => ({
+          userId,
+          itemRef: practiceItemIds.get(state.itemRef) ?? state.itemRef,
+          itemType: state.itemType,
+          fsrsState: json(state.fsrs),
+          due: new Date(state.fsrs.due),
+          lastGrade: state.lastGrade,
+          source: state.source,
+        })),
+      });
+      await tx.activityEvent.createMany({
+        skipDuplicates: true,
+        data: known.map((attempt) => ({
+          userId,
+          // The same request twice, from two open tabs, must not count twice.
+          requestId: `guest:${attempt.kind}:${attempt.ref}:${attempt.at}`,
+          type: attempt.kind === "puzzle" ? "puzzle_attempt" : "drill_done",
+          occurredAt: new Date(attempt.at),
+          payload: json({
+            correct: attempt.correct,
+            ...(attempt.solveTimeMs === undefined
+              ? {}
+              : { solveTimeMs: Math.round(attempt.solveTimeMs) }),
+            ...(attempt.kind === "puzzle"
+              ? { puzzleId: attempt.ref }
+              : { practiceItemId: practiceItemIds.get(attempt.ref) }),
+          }),
+          source: "user",
+        })),
+      });
+
+      const plannedToday = await tx.program.count({
+        where: { userId, items: { some: { date: today } } },
+      });
+      const closed =
+        plannedToday === 0
+          ? closedBlockRows(input.closedBlocks, today, cfg)
+          : [];
+      if (closed.length > 0) {
+        await tx.program.create({
+          data: {
+            userId,
+            methodologyVersion: cfg.version,
+            status: "superseded",
+            generationInput: { source: "guest_migration" },
+            items: {
+              create: closed.map((row, orderIndex) => ({ ...row, orderIndex })),
+            },
+          },
+        });
+      }
+      return {
+        needsPlan: closed.length > 0,
+        summary: {
+          itemsMigrated: closed.length,
+          hasAssessment: hasEstimate,
+          hasConstraints: constraints !== null,
+        },
+      };
+    },
+    { timeout: 20_000 },
+  );
+
+  // Without this, Today would plan a whole new day and repeat the finished blocks.
+  if (result.needsPlan && (await isOnboardingComplete(db, userId))) {
+    try {
+      await generateAndSaveProgram(db, userId, clock, {
+        preserveCompletedToday: true,
+        reuseExistingDate: false,
+      });
+    } catch {
+      // The history is saved. Today plans the session when it opens.
+      captureOperationalEvent({
+        operation: "program_generation",
+        status: "error",
+      });
     }
-
-    // 6. Mark setup reveal seen.
-    await tx.user.update({
-      where: { id: userId },
-      data: { setupRevealSeenAt: new Date() },
-    });
-
-    return {
-      success: true,
-      itemsMigrated,
-      hasAssessment,
-      hasConstraints,
-    };
-  });
+  }
+  return result.summary;
 }

@@ -12,15 +12,13 @@ const DARK_SQUARE = "var(--board-dark, #7B9B8A)";
 const SELECT_FILL = "rgba(111, 138, 125, 0.45)";
 const SELECT_RING = "inset 0 0 0 3px rgba(47, 64, 57, 0.85)";
 const HINT_FILL = "rgba(214, 158, 46, 0.5)";
+const LAST_MOVE_FILL = "var(--board-highlight, rgba(46, 107, 80, 0.26))";
 const DEST_DOT =
-  "radial-gradient(circle, rgba(35, 48, 43, 0.32) 17%, transparent 19%)";
-const CAPTURE_RING = "inset 0 0 0 4px rgba(35, 48, 43, 0.32)";
+  "radial-gradient(circle, var(--board-mark) 17%, transparent 19%)";
+const CAPTURE_RING = "inset 0 0 0 4px var(--board-mark)";
 const HOVER_RING = "inset 0 0 0 3px rgba(111, 138, 125, 0.6)";
 const CHECK_FILL =
   "radial-gradient(circle, rgba(176, 58, 46, 0.85) 0%, rgba(176, 58, 46, 0.3) 50%, transparent 72%)";
-
-/** Canonical responsive measure for every chessboard in the app. */
-export const BOARD_SIZE_CLASS = "w-full max-w-[32rem]";
 
 export interface BoardMove {
   from: string;
@@ -30,20 +28,26 @@ export interface BoardMove {
   uci: string;
 }
 
+/** A verdict on one square: a tint plus the annotation glyph, so color is never alone. */
+export interface BoardVerdict {
+  square: string;
+  kind: "correct" | "mistake";
+}
+
 export interface InteractiveBoardProps {
   fen: string;
   onMove?: (move: BoardMove) => void;
   orientation?: "white" | "black";
   disabled?: boolean;
   highlightedSquares?: string[];
+  /** The squares of the last move played on the board. */
+  lastMove?: readonly [string, string] | null;
+  verdict?: BoardVerdict | null;
   className?: string;
   id?: string;
-  showEvalBar?: boolean;
-  evalCp?: number | null;
   showLegalMoveDots?: boolean;
   allowArrows?: boolean;
   allowHover?: boolean;
-  showNotation?: boolean;
 }
 
 export function InteractiveBoard({
@@ -52,14 +56,13 @@ export function InteractiveBoard({
   orientation = "white",
   disabled = false,
   highlightedSquares = [],
+  lastMove = null,
+  verdict = null,
   className,
   id = "interactive-board",
-  showEvalBar = false,
-  evalCp = null,
   showLegalMoveDots = true,
   allowArrows = true,
   allowHover = true,
-  showNotation = true,
 }: InteractiveBoardProps) {
   // Keep legality and SAN derivation synchronized with the controlled FEN.
   const game = useMemo(() => new Chess(fen), [fen]);
@@ -67,6 +70,10 @@ export function InteractiveBoard({
 
   const [selected, setSelected] = useState<Square | null>(null);
   const [hovered, setHovered] = useState<Square | null>(null);
+  const [promotion, setPromotion] = useState<{
+    from: string;
+    to: string;
+  } | null>(null);
   // react-chessboard measures the DOM to size itself; only mount it on the client to
   // avoid SSR/hydration mismatches. The aspect-square wrapper reserves the space meanwhile.
   const [mounted, setMounted] = useState(false);
@@ -76,6 +83,7 @@ export function InteractiveBoard({
   useEffect(() => {
     setSelected(null);
     setHovered(null);
+    setPromotion(null);
   }, [fen]);
 
   const legalDests = useMemo(() => {
@@ -91,7 +99,7 @@ export function InteractiveBoard({
 
   // Try moves on a clone; the parent decides whether to advance the controlled FEN.
   const attemptMove = useCallback(
-    (from: string, to: string): boolean => {
+    (from: string, to: string, piece?: PromotionPiece): boolean => {
       if (disabled) return false;
       const probe = new Chess(fen);
       let legal;
@@ -103,14 +111,18 @@ export function InteractiveBoard({
         legal = undefined;
       }
       if (!legal) return false;
-      const promotion = legal.promotion ? "q" : undefined; // auto-queen
+      if (legal.promotion && !piece) {
+        setPromotion({ from, to });
+        return false;
+      }
       let made;
       try {
-        made = probe.move({ from, to, promotion });
+        made = probe.move({ from, to, promotion: piece });
       } catch {
         return false;
       }
       setSelected(null);
+      setPromotion(null);
       onMove?.({
         from,
         to,
@@ -168,6 +180,13 @@ export function InteractiveBoard({
 
   const squareStyles = useMemo(() => {
     const styles: Record<string, React.CSSProperties> = {};
+    for (const sq of lastMove ?? [])
+      styles[sq] = { background: LAST_MOVE_FILL };
+    if (verdict) {
+      styles[verdict.square] = {
+        background: `var(--board-${verdict.kind})`,
+      };
+    }
     for (const sq of highlightedSquares) styles[sq] = { background: HINT_FILL };
 
     if (allowHover && hovered && !selected && ownPieceAt(hovered)) {
@@ -200,6 +219,8 @@ export function InteractiveBoard({
     return styles;
   }, [
     highlightedSquares,
+    lastMove,
+    verdict,
     allowHover,
     hovered,
     selected,
@@ -219,7 +240,8 @@ export function InteractiveBoard({
       allowDrawingArrows: allowArrows && !disabled,
       showAnimations: true,
       animationDurationInMs: 180,
-      showNotation,
+      darkSquareNotationStyle: { color: LIGHT_SQUARE },
+      lightSquareNotationStyle: { color: DARK_SQUARE },
       darkSquareStyle: { backgroundColor: DARK_SQUARE },
       lightSquareStyle: { backgroundColor: LIGHT_SQUARE },
       boardStyle: {
@@ -243,7 +265,6 @@ export function InteractiveBoard({
       disabled,
       allowArrows,
       allowHover,
-      showNotation,
       squareStyles,
       handleSquareClick,
       handlePieceDrop,
@@ -253,33 +274,99 @@ export function InteractiveBoard({
 
   return (
     <div
-      className={cn("flex items-stretch gap-2", className, BOARD_SIZE_CLASS)}
+      className={cn(
+        "relative aspect-square w-full max-w-[32rem] select-none overflow-hidden rounded-lg",
+        className,
+      )}
     >
-      {showEvalBar && evalCp != null && <EvalBar cp={evalCp} />}
-      <div className="relative aspect-square min-w-0 flex-1 select-none overflow-hidden rounded-lg">
-        {mounted ? (
-          <Chessboard options={options} />
-        ) : (
-          <div className="h-full w-full rounded-lg border border-line bg-paper/40" />
-        )}
+      {mounted ? (
+        <Chessboard options={options} />
+      ) : (
+        <div className="h-full w-full rounded-lg border border-line bg-paper/40" />
+      )}
+      {verdict && <VerdictBadge verdict={verdict} orientation={orientation} />}
+      {promotion && (
+        <PromotionPicker
+          color={turn}
+          onPick={(piece) => attemptMove(promotion.from, promotion.to, piece)}
+          onCancel={() => setPromotion(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+const PROMOTION_PIECES = [
+  { piece: "q", name: "queen", white: "\u2655", black: "\u265B" },
+  { piece: "n", name: "knight", white: "\u2658", black: "\u265E" },
+  { piece: "r", name: "rook", white: "\u2656", black: "\u265C" },
+  { piece: "b", name: "bishop", white: "\u2657", black: "\u265D" },
+] as const;
+type PromotionPiece = (typeof PROMOTION_PIECES)[number]["piece"];
+
+function PromotionPicker({
+  color,
+  onPick,
+  onCancel,
+}: {
+  color: "w" | "b";
+  onPick: (piece: PromotionPiece) => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div
+      role="dialog"
+      aria-label="Choose a promotion piece"
+      className="absolute inset-0 z-10 flex items-center justify-center bg-ink/40"
+      onClick={onCancel}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") onCancel();
+      }}
+    >
+      <div className="flex gap-1 rounded-md border border-line bg-paper p-1.5 shadow-sheet">
+        {PROMOTION_PIECES.map((option, index) => (
+          <button
+            key={option.piece}
+            type="button"
+            autoFocus={index === 0}
+            aria-label={`Promote to ${option.name}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              onPick(option.piece);
+            }}
+            className="flex h-14 w-14 items-center justify-center rounded text-4xl leading-none text-ink hover:bg-ink/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {color === "w" ? option.white : option.black}
+          </button>
+        ))}
       </div>
     </div>
   );
 }
 
-/** A slim Stockfish eval bar (White share grows from the bottom). Off by default. */
-function EvalBar({ cp }: { cp: number }) {
-  const whiteShare = 0.5 + 0.5 * Math.tanh(cp / 400); // smooth win-probability-ish map
+/** The glyph sits on the corner of its square, the way annotated games mark a move. */
+function VerdictBadge({
+  verdict,
+  orientation,
+}: {
+  verdict: BoardVerdict;
+  orientation: "white" | "black";
+}) {
+  const file = verdict.square.charCodeAt(0) - 97;
+  const rank = Number(verdict.square[1]) - 1;
+  const column = orientation === "white" ? file : 7 - file;
+  const row = orientation === "white" ? 7 - rank : rank;
   return (
-    <div
-      className="relative w-2 shrink-0 overflow-hidden rounded-sm border border-ink/20 bg-ink"
+    <span
       aria-hidden
+      className={cn(
+        "pointer-events-none absolute z-[5] flex h-[5.5%] w-[5.5%] min-h-5 min-w-5 items-center justify-center rounded-full font-mono text-xs font-bold leading-none text-paper-raised shadow-sheet",
+        verdict.kind === "correct" ? "bg-evergreen" : "bg-clay",
+      )}
+      style={{ left: `${column * 12.5 + 7.2}%`, top: `${row * 12.5 + 0.4}%` }}
     >
-      <div
-        className="absolute inset-x-0 bottom-0 bg-paper"
-        style={{ height: `${Math.round(whiteShare * 100)}%` }}
-      />
-    </div>
+      {verdict.kind === "correct" ? "!" : "?"}
+    </span>
   );
 }
 

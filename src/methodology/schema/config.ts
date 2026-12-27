@@ -229,6 +229,27 @@ const scaffoldedHintSchema = z.object({
   copy: gradedValue(z.string().min(1)),
 });
 
+// Keeps the puzzle level current from first attempts at fresh puzzles.
+const practiceRatingSchema = z.object({
+  eloScale: gradedValue(z.number().positive()),
+  provisionalAttempts: gradedValue(z.number().int().nonnegative()),
+  provisionalK: gradedValue(z.number().positive()),
+  establishedK: gradedValue(z.number().positive()),
+  historyAttempts: gradedValue(z.number().int().positive().max(500)),
+});
+
+// Chooses which tactical themes a pattern block serves.
+const themeRotationSchema = z.object({
+  poolByBand: z.record(gradedValue(z.array(z.string().min(1)).min(1))),
+  themesPerBlock: z.object({
+    blocked: gradedValue(z.number().int().positive()),
+    clustered: gradedValue(z.number().int().positive()),
+    interleaved: gradedValue(z.number().int().positive()),
+  }),
+  stalenessWeight: gradedValue(z.number().min(0)),
+  missWeight: gradedValue(z.number().min(0)),
+});
+
 const difficultySchema = z.object({
   patternTrack: difficultyTrackSchema,
   calculationTrack: difficultyTrackSchema,
@@ -254,6 +275,9 @@ const difficultySchema = z.object({
   // The approved per-band time split is a best guess and is not consumed by
   // the current generator. It is carried for a later methodology consumer.
   trackSplitByBand: z.record(trackSplitSchema).optional(),
+  // Added in research-1.5.0. Optional so historic releases replay unchanged.
+  practiceRating: practiceRatingSchema.optional(),
+  themeRotation: themeRotationSchema.optional(),
 });
 
 // Seam 7 — periodisation / prioritisation (TRAINING_PROGRAMMING). The daily program is an
@@ -307,6 +331,11 @@ const prioritizationSchema = z.object({
       .optional(),
     // Upper bound on games scheduled in one session, so a fast format can't fill it.
     maxGamesPerSession: gradedValue(z.number().int().positive()).optional(),
+    // Added in research-1.5.0: due work may not crowd out all other training.
+    maxEndgamesPerSession: gradedValue(z.number().int().positive()).optional(),
+    maxReviewShare: gradedValue(z.number().min(0).max(1)).optional(),
+    maxActivityShare: gradedValue(z.number().min(0).max(1)).optional(),
+    minBlockMinutes: gradedValue(z.number().positive()).optional(),
   }),
   // Frequency and load-cycling guidance is retained as explicit methodology
   // data. The current Engine remains daily and time-budget based.

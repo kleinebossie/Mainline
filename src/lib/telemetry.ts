@@ -1,12 +1,11 @@
-// Telemetry helper for Vercel Analytics custom funnel events (BETA_PRIORITIZATION_PLAN.md §3.4).
-// Tracks key steps in the discovery, guest onboarding, and retention funnel.
+// Vercel Analytics events for the steps from the landing page to a second session.
 
 import { track } from "@vercel/analytics";
 
 export type FunnelEventName =
   | "landing_view"
   | "username_analyzed"
-  | "sample_drill_solved"
+  | "own_mistake_replayed"
   | "onboarding_completed"
   | "day1_session_started"
   | "day1_session_completed"
@@ -18,14 +17,8 @@ export interface FunnelEventProperties {
   username_analyzed?: {
     platform: string;
     hasGames: boolean;
-    blunderCount?: number;
-    rating?: number;
   };
-  sample_drill_solved?: {
-    attempts: number;
-    solveTimeMs: number;
-    source: "game" | "starter";
-  };
+  own_mistake_replayed?: { correct: boolean };
   onboarding_completed?: {
     minutesPerDay: number;
     daysPerWeek: number;

@@ -1,28 +1,31 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { redirect } from "next/navigation";
+
+import { Setup } from "@/app/onboarding/setup";
 import { prisma } from "@/db/client";
-import { PageShell } from "@/components/app-shell";
-import { OnboardingSteps } from "@/app/onboarding/onboarding-steps";
-import {
-  getGuestOnboardingStatus,
-  getOnboardingStatus,
-} from "@/server/onboarding";
+import { isOnboardingComplete, TRAINING_HOME_PATH } from "@/server/onboarding";
 import { getSession } from "@/server/session";
 
-// Onboarding overview (BUILD.md §8). A linear, resumable flow: connect →
-// calibrate → constraints → reveal → first program. M4 builds the calibration +
-// constraints + reveal steps; the first program lands with the engine (M6).
-export default async function OnboardingPage() {
-  const session = await getSession();
-  const status = session?.user
-    ? await getOnboardingStatus(prisma, session.user.id)
-    : getGuestOnboardingStatus(false);
+export const metadata: Metadata = { title: "Setup" };
 
+export default async function OnboardingPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ step?: string }>;
+}) {
+  const [session, { step }] = await Promise.all([getSession(), searchParams]);
+  // Reloading the optional last step must not end the setup.
+  if (
+    session?.user &&
+    step !== "account" &&
+    (await isOnboardingComplete(prisma, session.user.id))
+  ) {
+    redirect(TRAINING_HOME_PATH);
+  }
   return (
-    <PageShell
-      eyebrow="Setup"
-      title="Set up your training"
-      lede="Five steps to your first training session. You can change your choices later in Settings."
-    >
-      <OnboardingSteps status={status} />
-    </PageShell>
+    <Suspense>
+      <Setup />
+    </Suspense>
   );
 }

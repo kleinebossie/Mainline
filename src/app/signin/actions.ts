@@ -1,7 +1,7 @@
 "use server";
 
 import { signIn } from "@/server/auth";
-import { POST_AUTH_ENTRY_PATH } from "@/server/onboarding";
+import { TRAINING_HOME_PATH } from "@/server/onboarding";
 
 export async function beginSelectedBetaSignIn(
   formData: FormData,
@@ -10,5 +10,5 @@ export async function beginSelectedBetaSignIn(
   if (provider !== "lichess" && provider !== "google") {
     throw new Error("Choose a sign-in provider.");
   }
-  await signIn(provider, { redirectTo: POST_AUTH_ENTRY_PATH });
+  await signIn(provider, { redirectTo: TRAINING_HOME_PATH });
 }

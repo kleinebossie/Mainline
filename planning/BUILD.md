@@ -1,5 +1,10 @@
 # BUILD.md: the Phase 1 technical blueprint
 
+> **Status (December 2026).** Milestones M0 to M15 are done. This file explains the original design and
+> its reasons. The app has changed since: guest training, a new session planner, and no tablebase,
+> weekly focus choice, seven-day forecast, or streak. Where this file differs from the code, the code
+> is right. For the current layout, read `AGENTS.md`.
+>
 > **Purpose of this document.** This is the **definitive 0→1 technical plan** for Phase 1
 > (_Building_). It is written to be executed **literally by AI coding agents** with minimal ambiguity:
 > precision and completeness are valued over brevity. It defines the **architecture, stack, data
@@ -356,7 +361,7 @@ is exactly what L2 and §13 demand.
 
 ```
 chess/
-├─ planning/                 # VISION.md, BUILD.md (this), METHODOLOGY.md, SHIPPING.md, GROWTH.md
+├─ planning/                 # VISION.md, BUILD.md (this), METHODOLOGY.md, SHIPPING.md, OPERATIONS.md
 ├─ research/                 # the evidence base (inputs to METHODOLOGY.md)
 ├─ prisma/
 │  ├─ schema.prisma          # the data model (§5): single source of DB truth
@@ -1588,8 +1593,7 @@ values are visibly flagged; failed-puzzle redo appears.
 
 ## 14. Out of scope for Phase 1
 
-Deliberately excluded (VISION §8; Phases 2 _Shipping_ / 3 _Acquiring Users_ live in `SHIPPING.md` /
-`GROWTH.md`):
+Deliberately excluded (VISION §8; Phases 2 _Shipping_ / 3 _Acquiring Users_ live in `SHIPPING.md`):
 
 - **Payments / subscriptions**: stay **billing-capable** (`User.patronStatus` reserved) but build no
   billing, no Stripe, no paywall (training quality is free forever, VISION §7).

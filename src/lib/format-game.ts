@@ -1,24 +1,18 @@
-// Small pure display helpers for imported games — used by the analysis surfaces so the user
+// Small pure display helpers for imported games, used by the analysis surfaces so the user
 // always knows *which* game they are looking at. UI formatting only (no Engine decision).
 
 export function resultLabel(result: string | null | undefined): string {
   if (result === "win") return "Win";
   if (result === "loss") return "Loss";
   if (result === "draw") return "Draw";
-  return "Unrated";
-}
-
-export function colorWord(color: string | null | undefined): string {
-  if (color === "w") return "White";
-  if (color === "b") return "Black";
-  return "—";
+  return "Game";
 }
 
 export function platformLabel(platform: string | null | undefined): string {
   if (platform === "lichess") return "Lichess";
   if (platform === "chesscom") return "Chess.com";
-  if (platform === "manual") return "Manual PGN";
-  return platform ?? "—";
+  if (platform === "manual") return "PGN";
+  return platform ?? "Unknown site";
 }
 
 export function formatGameDate(

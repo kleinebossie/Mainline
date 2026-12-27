@@ -4,9 +4,8 @@ This document defines the release lifecycle, deployment readiness gates, and rol
 
 ## Context Pointers
 
-- **Operations**: See [OPERATIONS.md](file:///home/joebos/programming/Mainline/planning/OPERATIONS.md) for deployment commands, environment secrets, and database recovery runbooks.
-- **Roadmap**: See [FEATURE_ROADMAP.md](file:///home/joebos/programming/Mainline/planning/FEATURE_ROADMAP.md) for part completion status and Stage definitions.
-- **Orientation**: See [AGENTS.md](file:///home/joebos/programming/Mainline/AGENTS.md) for CI pipeline ordering and git branching rules.
+- **Operations**: See [OPERATIONS.md](OPERATIONS.md) for deployment commands, environment secrets, and database recovery runbooks.
+- **Orientation**: See [AGENTS.md](../AGENTS.md) for CI pipeline ordering and git branching rules.
 
 ---
 
@@ -72,5 +71,5 @@ When a production defect occurs, follow these rollback rules:
    - Apply a forward-fixing migration to restore compatibility.
    - Do not drop tables or delete active columns during incident recovery.
 3. **Methodology Configuration Rollbacks**:
-   - Set the active methodology pointer to the previous stable release version (such as `research-1.3.0` or `stub-0.1.0`).
+   - Set the active methodology pointer to the previous stable release version (such as `research-1.4.0`).
    - Keep historic program artifacts immutable to preserve original user rationales.

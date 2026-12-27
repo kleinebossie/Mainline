@@ -46,6 +46,7 @@ export class StockfishAnalysisEngine implements AnalysisEngineAdapter {
   private worker: Worker | null = null;
   private readonly plan: ThreadPlan;
   private readonly listeners = new Set<Listener>();
+  private readonly rejectPending = new Set<(error: Error) => void>();
   private ready = false;
 
   constructor(plan?: ThreadPlan) {
@@ -72,8 +73,12 @@ export class StockfishAnalysisEngine implements AnalysisEngineAdapter {
     if (this.worker) return;
     const worker = new Worker(`${ENGINE_BASE}/${this.plan.engineFile}`);
     this.worker = worker;
-    worker.onerror = (err) => {
-      console.error("Stockfish worker error:", err);
+    worker.onerror = () => {
+      // Fail fast: a dead worker would otherwise cost one full timeout per position.
+      const error = new Error("The Stockfish worker stopped.");
+      const rejects = [...this.rejectPending];
+      this.dispose();
+      for (const reject of rejects) reject(error);
     };
     worker.onmessage = (e: MessageEvent) => {
       // nmrugg builds post the UCI line as a string; be defensive about {data} shapes.
@@ -142,6 +147,14 @@ export class StockfishAnalysisEngine implements AnalysisEngineAdapter {
     fen: string,
     limit: AnalysisLimit = {},
   ): Promise<EvalLine[]> {
+    // Stockfish sends no line for a finished game, so score it from the rules.
+    const position = new Chess(fen);
+    if (position.isCheckmate()) {
+      return [{ rank: 1, depth: 0, scoreCp: 0, mate: 0, pv: [] }];
+    }
+    if (position.isGameOver()) {
+      return [{ rank: 1, depth: 0, scoreCp: 0, mate: null, pv: [] }];
+    }
     await this.ensureReady();
     const multiPv = Math.max(1, Math.floor(limit.multiPv ?? 1));
     this.post(`setoption name MultiPV value ${multiPv}`);
@@ -205,22 +218,18 @@ export class StockfishAnalysisEngine implements AnalysisEngineAdapter {
 
     const evals: PositionEval[] = [];
     for (const fen of fens) {
-      try {
-        const probe = new Chess(fen);
-        if (probe.isGameOver()) {
-          // Don't query a terminal position (engine returns "bestmove (none)"): synthesize.
-          evals.push(
-            probe.isCheckmate() ? { cp: null, mate: 0 } : { cp: 0, mate: null },
-          );
-          continue;
-        }
-        const r = await this.analyzePosition(fen, limit);
-        evals.push({ cp: r.mate !== null ? null : r.scoreCp, mate: r.mate });
-      } catch {
-        // A malformed FEN at one ply (e.g. an irregular PGN) shouldn't sink the whole game's
-        // analysis — degrade that single position to neutral and keep going.
-        evals.push({ cp: 0, mate: null });
+      const probe = new Chess(fen);
+      if (probe.isGameOver()) {
+        // Don't query a terminal position (engine returns "bestmove (none)"): synthesize.
+        evals.push(
+          probe.isCheckmate() ? { cp: null, mate: 0 } : { cp: 0, mate: null },
+        );
+        continue;
       }
+      // An engine failure must fail the scan. A neutral score here would save the rest of
+      // the game as flawless.
+      const r = await this.analyzePosition(fen, limit);
+      evals.push({ cp: r.mate !== null ? null : r.scoreCp, mate: r.mate });
     }
 
     return extractFeatures({ pgn, evals, userColor: ctx.userColor });
@@ -230,6 +239,7 @@ export class StockfishAnalysisEngine implements AnalysisEngineAdapter {
     this.worker?.terminate();
     this.worker = null;
     this.listeners.clear();
+    this.rejectPending.clear();
     this.ready = false;
   }
 
@@ -245,19 +255,8 @@ export class StockfishAnalysisEngine implements AnalysisEngineAdapter {
 
   /** Send a command and resolve once `done(line)` is true (with a hard timeout). */
   private waitFor(cmd: string, done: (line: Line) => boolean): Promise<void> {
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.listeners.delete(listener);
-        reject(new Error(`Stockfish timed out waiting after "${cmd}"`));
-      }, UCI_TIMEOUT_MS);
-      const listener: Listener = (line) => {
-        if (!done(line)) return;
-        clearTimeout(timer);
-        this.listeners.delete(listener);
-        resolve();
-      };
-      this.listeners.add(listener);
-      this.post(cmd);
+    return this.run<void>(cmd, (line, resolve) => {
+      if (done(line)) resolve();
     });
   }
 
@@ -267,17 +266,26 @@ export class StockfishAnalysisEngine implements AnalysisEngineAdapter {
     handle: (line: Line, resolve: (value: T) => void) => void,
   ): Promise<T> {
     return new Promise<T>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.listeners.delete(listener);
-        reject(new Error(`Stockfish timed out during "${cmd}"`));
-      }, UCI_TIMEOUT_MS);
-      const settle = (value: T) => {
+      const cleanUp = () => {
         clearTimeout(timer);
         this.listeners.delete(listener);
-        resolve(value);
+        this.rejectPending.delete(fail);
       };
-      const listener: Listener = (line) => handle(line, settle);
+      const fail = (error: Error) => {
+        cleanUp();
+        reject(error);
+      };
+      const listener: Listener = (line) =>
+        handle(line, (value) => {
+          cleanUp();
+          resolve(value);
+        });
+      const timer = setTimeout(
+        () => fail(new Error(`Stockfish timed out during "${cmd}"`)),
+        UCI_TIMEOUT_MS,
+      );
       this.listeners.add(listener);
+      this.rejectPending.add(fail);
       this.post(cmd);
     });
   }

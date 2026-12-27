@@ -101,7 +101,7 @@ export async function saveConstraints(
   // so existing rows with empty formats still load and render.
   if (input.formatPrefs.formats.length === 0) {
     throw expectedError.badRequest(
-      "Select at least one format you play: bullet, blitz, rapid, or classical.",
+      "Pick at least one time control: bullet, blitz, rapid, or classical.",
     );
   }
   const ifThenPlan = input.ifThenPlan

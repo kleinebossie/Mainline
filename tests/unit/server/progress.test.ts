@@ -52,7 +52,9 @@ function fakeDb() {
       count: async () =>
         activityEvents.filter((event) => event.type !== "skip").length,
     },
-    notificationPref: { findUnique: async () => null },
+    assessment: { findUnique: async () => null },
+    analysisResult: { findMany: async () => [] },
+    lichessPuzzle: { findMany: async () => [] },
     rewardEvent: {
       findMany: async () =>
         Array.from({ length: 8 }, (_, index) => ({
@@ -99,6 +101,7 @@ function fakeDb() {
       ],
     },
     chessProfileSnapshot: {
+      findFirst: async () => null,
       findMany: async () => [
         {
           platform: "lichess",

@@ -27,7 +27,7 @@ describe("daily job queue", () => {
     expect(deleteJobs).toHaveBeenCalledWith({
       where: {
         status: { in: ["success", "error"] },
-        finishedAt: { lt: new Date("2026-06-16T00:00:00.000Z") },
+        createdAt: { lt: new Date("2026-06-16T00:00:00.000Z") },
       },
     });
   });
@@ -42,7 +42,7 @@ describe("daily job queue", () => {
         findMany: vi.fn().mockResolvedValue([{ id: "c1", userId: "u1" }]),
       },
       accountPurgeLedger: { findMany: vi.fn().mockResolvedValue([]) },
-      jobRun: { createMany },
+      jobRun: { createMany, findMany: vi.fn().mockResolvedValue([]) },
       $transaction: (work: (tx: unknown) => unknown) => work(db),
     };
 
@@ -72,6 +72,40 @@ describe("daily job queue", () => {
     expect(createMany.mock.calls[0]?.[0].skipDuplicates).toBe(true);
   });
 
+  it("leaves out idle users and connections with an unfinished import", async () => {
+    const createMany = vi.fn().mockResolvedValue({ count: 0 });
+    const findUsers = vi.fn().mockResolvedValue([]);
+    const db = {
+      user: { findMany: findUsers },
+      platformConnection: {
+        findMany: vi.fn().mockResolvedValue([
+          { id: "c1", userId: "u1" },
+          { id: "c2", userId: "u2" },
+        ]),
+      },
+      accountPurgeLedger: { findMany: vi.fn().mockResolvedValue([]) },
+      jobRun: {
+        createMany,
+        findMany: vi
+          .fn()
+          .mockResolvedValue([{ key: "import_sync:daily:2026-07-10:c1" }]),
+      },
+      $transaction: (work: (tx: unknown) => unknown) => work(db),
+    };
+
+    await enqueueDailyWork(
+      db as never,
+      fixedClock(Date.parse("2026-07-11T12:00:00.000Z")),
+    );
+
+    expect(JSON.stringify(findUsers.mock.calls)).toContain(
+      "2026-06-11T00:00:00.000Z",
+    );
+    expect(
+      createMany.mock.calls[0]?.[0].data.map((job: { key: string }) => job.key),
+    ).toEqual(["import_sync:daily:2026-07-11:c2"]);
+  });
+
   it("re-enqueues every incomplete purge ledger for recovery", async () => {
     const createMany = vi.fn().mockResolvedValue({ count: 1 });
     const db = {
@@ -80,7 +114,7 @@ describe("daily job queue", () => {
       accountPurgeLedger: {
         findMany: vi.fn().mockResolvedValue([{ token: "opaque" }]),
       },
-      jobRun: { createMany },
+      jobRun: { createMany, findMany: vi.fn().mockResolvedValue([]) },
       $transaction: (work: (tx: unknown) => unknown) => work(db),
     };
 

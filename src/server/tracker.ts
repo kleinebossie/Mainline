@@ -213,7 +213,7 @@ export async function undoSkip(
     });
     await tx.programItem.update({
       where: { id: programItemId },
-      data: { status: "todo" },
+      data: { status: "pending" },
     });
   });
 }

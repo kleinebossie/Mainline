@@ -4,9 +4,9 @@ This runbook defines deployment procedures, runtime monitoring, account privacy 
 
 ## Context Pointers
 
-- **Orientation**: See [AGENTS.md](file:///home/joebos/programming/Mainline/AGENTS.md) for database isolation rules and local test commands.
-- **Readiness Gates**: See [SHIPPING.md](file:///home/joebos/programming/Mainline/planning/SHIPPING.md) for rollout stage criteria and rollback rules.
-- **Data Privacy**: See [VISION.md](file:///home/joebos/programming/Mainline/planning/VISION.md#data-privacy-and-the-built-in-study) for privacy principles and consent policies.
+- **Orientation**: See [AGENTS.md](../AGENTS.md) for database isolation rules and local test commands.
+- **Readiness Gates**: See [SHIPPING.md](SHIPPING.md) for rollout stage criteria and rollback rules.
+- **Data Privacy**: See [VISION.md](VISION.md#data-privacy-and-the-built-in-study) for privacy principles and consent policies.
 
 ---
 
@@ -36,10 +36,10 @@ Follow these steps to deploy Mainline to production:
 The daily cron endpoint (`/api/cron/daily`) fails closed if `CRON_SECRET` is missing or incorrect. The cron executes the following actions:
 
 - Prunes expired operational records.
-- Enqueues daily adaptation workloads into `JobRun`.
+- Enqueues adaptation and missed-day jobs for users active in the last 30 days, and one import job per linked account.
 - Drains queued jobs within the serverless function deadline.
 - Removes hourly rate-limiting buckets older than 7 days.
-- Removes finished job rows older than 30 days.
+- Removes finished and failed job rows created more than 30 days ago.
 - Re-enqueues incomplete account purge jobs.
 
 If any job fails or remains queued, the endpoint returns HTTP 503 so retries continue processing the backlog safely.
@@ -103,7 +103,7 @@ Perform this verification drill before admitting beta users:
 2. Export the account data and verify that no credentials or auth tokens appear in the export.
 3. Request account deletion.
 4. Verify that the User record and all owned relations are deleted from the database.
-5. Confirm that global catalogs (Lichess puzzles, tablebase cache, curated practice items) remain unchanged.
+5. Confirm that global catalogs (Lichess puzzles, curated practice items) remain unchanged.
 6. Verify that the only remaining record is an opaque `AccountPurgeLedger` entry with no identifying data.
 
 ---

@@ -12,61 +12,19 @@ import {
   StaleDataUseNoticeError,
   withdrawResearchConsent,
 } from "@/server/account";
+import { guestMigrationInputSchema } from "@/lib/guest-training";
 import { expectedError } from "@/server/errors";
-import { protectedProcedure, publicProcedure, router } from "@/server/trpc";
-import {
-  guestMigrationInputSchema,
-  migrateGuestSession,
-} from "@/server/guest-migration";
+import { protectedProcedure, router } from "@/server/trpc";
+import { migrateGuestSession } from "@/server/guest-migration";
 
 export const accountRouter = router({
-  me: publicProcedure.query(async ({ ctx }) => {
-    const user = ctx.session?.user;
-    if (!user?.id) {
-      return {
-        authenticated: false as const,
-        user: null,
-      };
-    }
-    return {
-      authenticated: true as const,
-      user: {
-        id: user.id,
-        name: user.name ?? null,
-        email: user.email ?? null,
-        image: user.image ?? null,
-      },
-    };
-  }),
+  exportData: protectedProcedure.query(({ ctx }) =>
+    exportUserData(ctx.prisma, ctx.userId),
+  ),
 
-  exportData: publicProcedure.query(async ({ ctx }) => {
-    const userId = ctx.session?.user?.id;
-    if (!userId) {
-      return {
-        exportedAt: new Date().toISOString(),
-        guestMode: true,
-        user: { id: "guest", role: "guest" },
-        connections: [],
-        constraintSets: [],
-        programs: [],
-        skillStates: [],
-        activityEvents: [],
-      };
-    }
-    return exportUserData(ctx.prisma, userId);
-  }),
-
-  researchConsent: publicProcedure.query(async ({ ctx }) => {
-    const userId = ctx.session?.user?.id;
-    if (!userId) {
-      return {
-        isEligible: false,
-        hasActiveGrant: false,
-        notice: null,
-      };
-    }
-    return consentStatus(ctx.prisma, userId);
-  }),
+  researchConsent: protectedProcedure.query(({ ctx }) =>
+    consentStatus(ctx.prisma, ctx.userId),
+  ),
 
   grantResearchConsent: protectedProcedure
     .input(
@@ -86,7 +44,7 @@ export const accountRouter = router({
       } catch (error) {
         if (error instanceof StaleDataUseNoticeError) {
           throw expectedError.conflict(
-            "The data-use notice changed. Review the current notice and try again.",
+            "The research notice changed. Read the updated notice and try again.",
             error,
           );
         }
@@ -114,35 +72,10 @@ export const accountRouter = router({
     }
   }),
 
-  // Seamless guest session migration upon OAuth authentication (Sprint 1 §3.3).
-  migrateGuestSession: publicProcedure
+  /** Called once after sign-in, when this browser still holds a visitor's training. */
+  migrateGuestSession: protectedProcedure
     .input(guestMigrationInputSchema)
-    .mutation(async ({ ctx, input }) => {
-      const userId = ctx.session?.user?.id;
-      if (!userId) {
-        return {
-          migrated: false as const,
-          itemsMigrated: 0,
-          hasAssessment: false,
-          hasConstraints: false,
-        };
-      }
-      const result = await migrateGuestSession(ctx.prisma, userId, input);
-      return {
-        migrated: true as const,
-        ...result,
-      };
-    }),
-
-  markRevealSeen: publicProcedure.mutation(async ({ ctx }) => {
-    const userId = ctx.session?.user?.id;
-    if (userId) {
-      await ctx.prisma.user.updateMany({
-        where: { id: userId, setupRevealSeenAt: null },
-        data: { setupRevealSeenAt: new Date() },
-      });
-    }
-    return { ok: true as const };
-  }),
+    .mutation(({ ctx, input }) =>
+      migrateGuestSession(ctx.prisma, ctx.userId, input),
+    ),
 });
-

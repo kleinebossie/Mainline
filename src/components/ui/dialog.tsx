@@ -17,11 +17,7 @@ const DialogPortal = ({
   if (typeof window === "undefined") {
     return <>{children}</>;
   }
-  return (
-    <DialogPrimitive.Portal {...props}>
-      {children}
-    </DialogPrimitive.Portal>
-  );
+  return <DialogPrimitive.Portal {...props}>{children}</DialogPrimitive.Portal>;
 };
 
 const DialogOverlay = React.forwardRef<

@@ -11,6 +11,7 @@ import {
 import { logOutcome } from "@/server/tracker";
 import { recordEngagementForMissedDay } from "@/server/engagement";
 import { connectionsRouter } from "@/server/routers/connections";
+import { playMove } from "../fixtures/page";
 import {
   AUTHJS_SESSION_COOKIE,
   encodePlaywrightSessionToken,
@@ -22,7 +23,7 @@ const db = new PrismaClient({
 });
 const FIXTURE_AT = new Date("2026-07-18T12:00:00.000Z");
 const SESSION_EXPIRES = new Date("2099-01-01T00:00:00.000Z");
-const METHODOLOGY_VERSION = "research-1.4.0";
+const METHODOLOGY_VERSION = "research-1.5.0";
 
 interface EdgeUser {
   id: string;
@@ -161,7 +162,7 @@ async function createProgramItem(
   user: EdgeUser,
   options: {
     itemId: string;
-    activityType?: "puzzle_theme" | "analyse";
+    activityType?: "puzzle_theme" | "spaced_review" | "analyse";
     theme?: string;
   },
 ): Promise<{ programId: string; itemId: string }> {
@@ -265,17 +266,9 @@ test("a planned missed day records one graded recovery note and can be cleared",
   expect(events[0]!.seen).toBe(false);
 
   await page.goto("/progress");
-  const note = page.getByRole("complementary", {
-    name: "Return to the board",
-  });
-  await expect(note).toContainText(
-    "One missed day does not erase completed work.",
-  );
-  await expect(note).toContainText("Grade B / Tier 2");
-  await expect(note).toContainText("Lally et al. 2010");
-
-  await note.getByRole("button", { name: "Clear note" }).click();
-  await expect(note).toHaveCount(0);
+  const clear = page.getByRole("button", { name: "Got it" });
+  await clear.click();
+  await expect(clear).toHaveCount(0);
   await expect
     .poll(() =>
       db.rewardEvent.findUnique({
@@ -286,7 +279,7 @@ test("a planned missed day records one graded recovery note and can be cleared",
     .toEqual({ seen: true });
 });
 
-test("disconnect preserves history, restores setup gating, and rejects a foreign id", async ({
+test("disconnect preserves history, keeps training open, and rejects a foreign id", async ({
   page,
   edgeUser,
 }) => {
@@ -350,14 +343,10 @@ test("disconnect preserves history, restores setup gating, and rejects a foreign
     expect(foreignError).toMatchObject({ code: "NOT_FOUND" });
 
     await page.goto("/connections");
-    const ownConnection = page.getByRole("listitem").filter({
-      hasText: edgeUser.externalUsername,
-    });
-    await expect(ownConnection).toBeVisible();
-    await ownConnection.getByRole("button", { name: "Disconnect" }).click();
-    await expect(
-      page.getByRole("status").filter({ hasText: "No accounts connected" }),
-    ).toBeVisible();
+    await expect(page).toHaveURL(/\/settings#accounts$/);
+    await expect(page.getByText(edgeUser.externalUsername)).toBeVisible();
+    await page.getByRole("button", { name: "Disconnect Chess.com" }).click();
+    await expect(page.locator("#chesscom-username")).toBeVisible();
 
     expect(
       await db.platformConnection.count({ where: { userId: edgeUser.id } }),
@@ -393,16 +382,10 @@ test("an empty internal block persists one skip without learning credit", async 
   edgeUser,
 }) => {
   const itemId = `empty-${edgeUser.id}`;
-  const theme = `no-positions-${edgeUser.id}`;
-  await createProgramItem(edgeUser, { itemId, theme });
+  await createProgramItem(edgeUser, { itemId, activityType: "spaced_review" });
 
   await page.goto(`/train/${itemId}`);
-  await expect(
-    page.getByRole("heading", {
-      name: "This block has no positions left to train.",
-    }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Skip unavailable block" }).click();
+  await page.getByRole("button", { name: "Skip block" }).click();
   await expect(page).toHaveURL(/\/today$/);
 
   const skip = await db.activityEvent.findFirstOrThrow({
@@ -445,7 +428,7 @@ test("an empty internal block persists one skip without learning credit", async 
   );
 });
 
-test("manual PGN import is user-scoped and duplicate replay is explicit", async ({
+test("manual PGN import is user-scoped and does not duplicate a game", async ({
   page,
   edgeUser,
 }) => {
@@ -465,18 +448,19 @@ test("manual PGN import is user-scoped and duplicate replay is explicit", async 
 
   try {
     await page.goto("/analysis");
-    await page.getByLabel("Or paste PGN").fill(pgn);
-    await page.getByRole("button", { name: "Check games" }).click();
-    await expect(page.getByText("Game 1 · 6 plies")).toBeVisible();
-    await page.getByLabel("You played").selectOption("w");
-    await page.getByRole("button", { name: "Import 1 valid game" }).click();
-    await expect(
-      page.getByRole("status").filter({ hasText: "Import finished" }),
-    ).toBeVisible();
-    await expect(page.getByText(/Imported 1; already present 0/)).toBeVisible();
-
-    await page.getByRole("button", { name: "Import 1 valid game" }).click();
-    await expect(page.getByText(/Imported 0; already present 1/)).toBeVisible();
+    // The second round is the same game again: it must not create a copy.
+    for (let round = 0; round < 2; round += 1) {
+      await page
+        .getByRole("button", { name: round === 0 ? /PGN file/ : "Add PGN" })
+        .click();
+      const sheet = page.getByRole("dialog");
+      await sheet.getByLabel("PGN text").fill(pgn);
+      await sheet.getByRole("button", { name: "Continue" }).click();
+      await sheet.getByRole("button", { name: /Edge Player/ }).click();
+      await sheet.getByRole("button", { name: "Add game" }).click();
+      await expect(sheet).toBeHidden();
+      await expect(page.locator('main a[href^="/analysis/"]')).toHaveCount(1);
+    }
 
     const imported = await db.importedGame.findMany({
       where: { userId: edgeUser.id, source: "manual" },
@@ -538,13 +522,9 @@ test("a lost outcome response retries the same request with one effect set", asy
   });
 
   await page.goto(`/train/${itemId}`);
-  await expect(
-    page.getByRole("heading", { name: "Current puzzle" }),
-  ).toBeVisible();
-  await page.locator('[data-square="c7"]').click();
-  await page.locator('[data-square="c5"]').click();
-  await expect(page.getByText("Solved", { exact: true })).toBeVisible();
-  const retryResult = page.getByRole("button", { name: "Try saving result" });
+  await expect(page.locator('[data-square="e4"] svg')).toBeVisible();
+  await playMove(page, "c7", "c5");
+  const retryResult = page.getByRole("button", { name: "Retry save" });
   await expect(retryResult).toBeVisible();
   await expect
     .poll(() =>
@@ -564,13 +544,8 @@ test("a lost outcome response retries the same request with one effect set", asy
   expect(outcomeRequestIds[0]).not.toBeNull();
   expect(outcomeRequestIds[1]).toBe(outcomeRequestIds[0]);
 
-  await page.getByRole("button", { name: "Continue" }).click();
-  await expect(
-    page.getByText("Session complete", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Back to Today" }),
-  ).toBeEnabled();
+  await page.getByRole("button", { name: "Finish block" }).click();
+  await expect(page.getByRole("link", { name: "Back to Today" })).toBeVisible();
   await expect
     .poll(() =>
       db.programItem.findUnique({

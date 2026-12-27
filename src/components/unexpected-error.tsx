@@ -36,11 +36,10 @@ export function UnexpectedError({
         id="error-title"
         className="max-w-xl font-serif text-4xl font-semibold leading-tight sm:text-5xl"
       >
-        This page could not finish loading.
+        This page did not finish loading
       </h1>
       <p className="mt-4 max-w-xl font-serif text-base leading-relaxed text-graphite sm:text-lg">
-        Anything already saved is still there. Try the page again, or return to
-        Today and continue from the latest session.
+        Anything already saved is still safe. Try again, or go back to Today.
       </p>
 
       <div className="mt-7 flex flex-wrap items-center gap-3">
@@ -51,20 +50,18 @@ export function UnexpectedError({
           }}
           disabled={resetting}
         >
-          {resetting ? "Trying again…" : "Try this page again"}
+          {resetting ? "Trying again…" : "Try again"}
         </Button>
         <Link
           href="/today"
           className={cn(buttonVariants({ variant: "outline" }))}
         >
-          Return to Today
+          Back to Today
         </Link>
       </div>
 
       <div className="mt-10 border-t border-line pt-4 font-mono text-[0.68rem] leading-relaxed text-graphite">
-        <p>
-          Error reports exclude game data, account credentials, and form text.
-        </p>
+        <p>Error reports strip out game data, credentials, and form text.</p>
         {error.digest && <p className="mt-1">Reference: {error.digest}</p>}
       </div>
     </section>

@@ -18,7 +18,7 @@ async function requireAdmin(
     select: { role: true, deletedAt: true },
   });
   if (!user || user.deletedAt || user.role !== "admin") {
-    throw expectedError.forbidden("This area is limited to administrators.");
+    throw expectedError.forbidden("This area is for administrators only.");
   }
 }
 

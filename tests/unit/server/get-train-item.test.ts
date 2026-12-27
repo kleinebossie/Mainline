@@ -180,6 +180,7 @@ describe("getTrainItem endpoint nextItem resolution", () => {
           },
         ],
       },
+      activityEvent: { findMany: async () => [] },
       assessment: {
         findUnique: async () => ({ tacticalRatingEstimate: 1500 }),
       },

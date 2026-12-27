@@ -8,9 +8,9 @@ import {
 
 describe("methodology release metadata", () => {
   it("describes the active research release and its retained uncertainty", () => {
-    const release = methodologyReleaseFor("research-1.4.0");
+    const release = methodologyReleaseFor("research-1.5.0");
 
-    expect(release.version).toBe("research-1.4.0");
+    expect(release.version).toBe("research-1.5.0");
     expect(release.channel).toBe("research");
     expect(release.sourceDocument).toBe("planning/METHODOLOGY.md");
     expect(release.retainedBestGuesses.length).toBeGreaterThan(0);
@@ -18,8 +18,8 @@ describe("methodology release metadata", () => {
     expect(release.evidenceChanges.length).toBeGreaterThan(0);
     expect(release.aggregateBasis).toMatch(/None/);
     expect(release.limitations.length).toBeGreaterThan(0);
-    expect(release.rollbackNotes).toMatch(/research-1\.3\.0/);
-    expect(release.rollbackVersion).toBe("research-1.3.0");
+    expect(release.rollbackNotes).toMatch(/research-1\.4\.0/);
+    expect(release.rollbackVersion).toBe("research-1.4.0");
   });
 
   it("resolves metadata for the environment-selected active release", () => {

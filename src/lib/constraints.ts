@@ -91,3 +91,11 @@ export const EMPTY_CONSTRAINTS: ConstraintsInput = {
   sessionStyle: DEFAULT_SESSION_STYLE,
   ifThenPlan: null,
 };
+
+/** Every name the book catalog can match an owned book by. */
+export const ownedRefs = ({
+  ownedResources,
+}: Pick<ConstraintsInput, "ownedResources">): string[] =>
+  ownedResources.flatMap(({ externalRef, label }) =>
+    externalRef ? [externalRef, label] : [label],
+  );

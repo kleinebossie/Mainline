@@ -8,6 +8,7 @@ import { useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { httpBatchLink } from "@trpc/client";
 import { createTRPCReact } from "@trpc/react-query";
+import type { inferRouterOutputs } from "@trpc/server";
 import superjson from "superjson";
 
 import type { AppRouter } from "@/server/routers/_app";
@@ -15,6 +16,7 @@ import { shouldRetryRequest } from "@/lib/error-presentation";
 import { TRPC_MAX_BATCH_SIZE } from "@/lib/trpc-limits";
 
 export const trpc = createTRPCReact<AppRouter>();
+export type RouterOutputs = inferRouterOutputs<AppRouter>;
 
 function baseUrl() {
   if (typeof window !== "undefined") return ""; // same-origin in the browser

@@ -1,7 +1,14 @@
-import { AnalysisDashboard } from "@/app/analysis/analysis-dashboard";
+import type { Metadata } from "next";
 
-// The Game Analysis suggestions page (BUILD.md M10). Auth-gated.
-// Shows suggested wins/losses for analysis with the success-bias rationale.
+import { AnalysisDashboard } from "@/app/analysis/analysis-dashboard";
+import { PageShell } from "@/components/app-shell";
+
+export const metadata: Metadata = { title: "Analysis" };
+
 export default function AnalysisPage() {
-  return <AnalysisDashboard />;
+  return (
+    <PageShell title="Analysis" width="reading">
+      <AnalysisDashboard />
+    </PageShell>
+  );
 }

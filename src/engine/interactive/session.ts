@@ -90,6 +90,23 @@ export function stepSolve(
   const playedUci =
     moveResult.from + moveResult.to + (moveResult.promotion || "");
 
+  // Any checkmate wins, even when the stored line mates another way.
+  if (chess.isCheckmate()) {
+    const position = chess.fen();
+    return {
+      state: {
+        ...state,
+        position,
+        cursor: state.solutionLine.length,
+        checkpointPosition: position,
+        checkpointCursor: state.solutionLine.length,
+      },
+      step: "solved",
+      solveMs,
+      checkpointPosition: position,
+    };
+  }
+
   const isCorrect = playedSan === expected || playedUci === expected;
   if (!isCorrect) {
     return {

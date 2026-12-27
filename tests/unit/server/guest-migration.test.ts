@@ -1,151 +1,209 @@
-import { describe, expect, it, vi } from "vitest";
-import {
-  migrateGuestSession,
-  type GuestMigrationInput,
-} from "@/server/guest-migration";
 import type { PrismaClient } from "@prisma/client";
+import { describe, expect, it, vi } from "vitest";
 
-describe("guest-migration", () => {
-  it("migrates baseline, constraints, program items, and activity events atomically", async () => {
-    const createdConnections: Record<string, unknown>[] = [];
-    const updatedUsers: Record<string, unknown>[] = [];
-    const upsertedAssessments: Record<string, unknown>[] = [];
-    const createdConstraints: Record<string, unknown>[] = [];
-    const createdPrograms: Record<string, unknown>[] = [];
-    const createdProgramItems: Record<string, unknown>[] = [];
-    const createdActivityEvents: Record<string, unknown>[] = [];
+import { DAY_MS, fixedClock } from "@/lib/clock";
+import {
+  guestMigrationInputSchema,
+  type GuestMigrationInput,
+} from "@/lib/guest-training";
+import { EMPTY_CONSTRAINTS } from "@/lib/constraints";
+import { loadMethodology } from "@/methodology";
+import { migrateGuestSession } from "@/server/guest-migration";
 
-    const mockTx = {
-      platformConnection: {
-        findFirst: vi.fn().mockResolvedValue(null),
-        create: vi
-          .fn()
-          .mockImplementation((args: { data: Record<string, unknown> }) => {
-            createdConnections.push(args.data);
-            return Promise.resolve({ id: "conn_1", ...args.data });
-          }),
-      },
-      user: {
-        update: vi
-          .fn()
-          .mockImplementation(
-            (args: {
-              where: { id: string };
-              data: Record<string, unknown>;
-            }) => {
-              updatedUsers.push(args.data);
-              return Promise.resolve({ id: args.where.id, ...args.data });
-            },
-          ),
-      },
-      assessment: {
-        upsert: vi
-          .fn()
-          .mockImplementation((args: { create: Record<string, unknown> }) => {
-            upsertedAssessments.push(args.create);
-            return Promise.resolve({ id: "assess_1", ...args.create });
-          }),
-      },
-      constraintSet: {
-        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
-        create: vi
-          .fn()
-          .mockImplementation((args: { data: Record<string, unknown> }) => {
-            createdConstraints.push(args.data);
-            return Promise.resolve({ id: "cs_1", ...args.data });
-          }),
-      },
-      program: {
-        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
-        create: vi
-          .fn()
-          .mockImplementation((args: { data: Record<string, unknown> }) => {
-            createdPrograms.push(args.data);
-            return Promise.resolve({ id: "prog_1", ...args.data });
-          }),
-      },
-      programItem: {
-        create: vi
-          .fn()
-          .mockImplementation((args: { data: Record<string, unknown> }) => {
-            createdProgramItems.push(args.data);
-            return Promise.resolve({
-              id: `item_${createdProgramItems.length}`,
-              ...args.data,
-            });
-          }),
-      },
-      activityEvent: {
-        create: vi
-          .fn()
-          .mockImplementation((args: { data: Record<string, unknown> }) => {
-            createdActivityEvents.push(args.data);
-            return Promise.resolve({ id: "evt_1", ...args.data });
-          }),
-      },
+const NOW = Date.UTC(2026, 11, 27, 12);
+const cfg = loadMethodology();
+const position = Object.values(
+  cfg.endgameCurriculum.positionsByBand,
+).flat()[0]!;
+
+interface AccountState {
+  constraintSets?: number;
+  linked?: string[];
+  calibratedAt?: Date | null;
+  programsToday?: number;
+}
+
+function fakeDb({
+  constraintSets = 0,
+  linked = [],
+  calibratedAt = null,
+  programsToday = 0,
+}: AccountState = {}) {
+  const created = vi.fn();
+  const record =
+    (table: string) =>
+    async ({ data }: { data: unknown }) => {
+      created(table, data);
+      return { id: `${table}-1` };
     };
+  const db = {
+    lichessPuzzle: {
+      findMany: async () => [
+        { puzzleId: "p1", rating: 1500, themes: ["fork"] },
+      ],
+    },
+    constraintSet: {
+      count: async () => constraintSets,
+      create: record("constraintSet"),
+      // Onboarding is incomplete, so the migration does not plan a session itself.
+      findFirst: async () => null,
+    },
+    platformConnection: {
+      findUnique: async ({
+        where,
+      }: {
+        where: { userId_platform: { platform: string } };
+      }) =>
+        linked.includes(where.userId_platform.platform) ? { id: "c1" } : null,
+      create: record("platformConnection"),
+      findFirst: async () => null,
+      count: async () => 0,
+    },
+    chessProfileSnapshot: { create: record("snapshot") },
+    user: { updateMany: async () => ({ count: 1 }) },
+    assessment: {
+      findUnique: async () =>
+        calibratedAt ? { completedAt: calibratedAt } : null,
+      upsert: async ({ create }: { create: unknown }) =>
+        created("assessment", create),
+    },
+    practiceItem: { upsert: async () => ({ id: "practice-1" }) },
+    scheduleState: { createMany: record("schedule") },
+    activityEvent: { createMany: record("events") },
+    program: { count: async () => programsToday, create: record("program") },
+    $transaction: async (run: (tx: unknown) => unknown) => run(db),
+  };
+  const rows = (table: string) =>
+    created.mock.calls.flatMap(([name, data]) =>
+      name === table ? [data] : [],
+    );
+  return { db: db as unknown as PrismaClient, rows };
+}
 
-    const mockDb = {
-      $transaction: vi.fn().mockImplementation(async (callback) => {
-        return await callback(mockTx);
-      }),
-    } as unknown as PrismaClient;
-
-    const input: GuestMigrationInput = {
-      baseline: {
-        username: "testuser",
-        platform: "lichess",
-        tacticalRatingEstimate: 1600,
-        uncertainty: 150,
-      },
-      constraints: {
-        minutesPerDay: 25,
-        daysPerWeek: 5,
-        formatPrefs: {
-          formats: ["rapid", "blitz"],
-          targetFocus: "online",
-        },
-        goals: ["improve_tactics"],
-      },
-      program: {
-        methodologyVersion: "2026.04",
-        items: [
-          {
-            id: "guest_item_1",
-            orderIndex: 0,
-            activityId: "blunder_drill",
-            activityType: "blunder_drill",
-            label: "Blunder check",
-            status: "done",
-          },
-        ],
-      },
-      activityEvents: [
+const migrate = (
+  db: PrismaClient,
+  overrides: Partial<GuestMigrationInput> = {},
+) =>
+  migrateGuestSession(
+    db,
+    "u1",
+    guestMigrationInputSchema.parse({
+      constraints: { ...EMPTY_CONSTRAINTS, minutesPerDay: 25 },
+      calibration: { uncertainty: 150 },
+      startRating: 1600,
+      connections: [
         {
-          type: "drill_done",
-          occurredAt: "2026-08-16T12:00:00.000Z",
-          programItemId: "guest_item_1",
-          payload: { correct: true, solveTimeMs: 3500 },
+          platform: "lichess",
+          externalUsername: "someone",
+          ratings: { rapid: { rating: 1550, rd: 60 } },
         },
       ],
-    };
+      attempts: [
+        { kind: "puzzle", ref: "p1", correct: false, at: NOW - DAY_MS },
+        { kind: "puzzle", ref: "invented", correct: true, at: NOW - DAY_MS },
+        { kind: "endgame", ref: position.id, correct: true, at: NOW - DAY_MS },
+      ],
+      closedBlocks: [
+        {
+          activityId: cfg.activities[0]!.id,
+          activityType: cfg.activities[0]!.activityType,
+          params: {},
+          status: "done",
+        },
+      ],
+      ...overrides,
+    }),
+    fixedClock(NOW),
+  );
 
-    const result = await migrateGuestSession(mockDb, "user_123", input);
+describe("guest migration", () => {
+  it("moves the settings, level, reviews, and finished blocks into a new account", async () => {
+    const { db, rows } = fakeDb();
+    await expect(migrate(db)).resolves.toEqual({
+      itemsMigrated: 1,
+      hasAssessment: true,
+      hasConstraints: true,
+    });
 
-    expect(result.success).toBe(true);
-    expect(result.itemsMigrated).toBe(1);
-    expect(result.hasAssessment).toBe(true);
-    expect(result.hasConstraints).toBe(true);
+    expect(rows("constraintSet")).toMatchObject([
+      { minutesPerDay: 25, isCurrent: true },
+    ]);
+    expect(rows("platformConnection")).toMatchObject([
+      { platform: "lichess", externalUsername: "someone" },
+    ]);
+    expect(rows("snapshot")).toHaveLength(1);
+    // One missed puzzle lowers the level that the calibration set.
+    const [assessment] = rows("assessment") as {
+      tacticalRatingEstimate: number;
+      uncertainty: number;
+    }[];
+    expect(assessment!.tacticalRatingEstimate).toBeLessThan(1600);
+    expect(assessment!.uncertainty).toBe(150);
+  });
 
-    expect(createdConnections.length).toBe(1);
-    expect(createdConnections[0]?.externalUsername).toBe("testuser");
-    expect(upsertedAssessments.length).toBe(1);
-    expect(upsertedAssessments[0]?.tacticalRatingEstimate).toBe(1600);
-    expect(createdConstraints.length).toBe(1);
-    expect(createdConstraints[0]?.minutesPerDay).toBe(25);
-    expect(createdPrograms.length).toBe(1);
-    expect(createdProgramItems.length).toBe(1);
-    expect(createdActivityEvents.length).toBe(1);
-    expect(createdActivityEvents[0]?.type).toBe("drill_done");
+  it("keeps only attempts at positions it knows, under repeatable request ids", async () => {
+    const { db, rows } = fakeDb();
+    await migrate(db);
+    expect(rows("events")).toMatchObject([
+      [
+        {
+          requestId: `guest:puzzle:p1:${NOW - DAY_MS}`,
+          type: "puzzle_attempt",
+          payload: { puzzleId: "p1", correct: false },
+        },
+        { type: "drill_done", payload: { practiceItemId: "practice-1" } },
+      ],
+    ]);
+    expect(rows("schedule")).toMatchObject([
+      expect.arrayContaining([
+        expect.objectContaining({ itemRef: "p1", itemType: "puzzle" }),
+        expect.objectContaining({ itemRef: "practice-1", itemType: "endgame" }),
+      ]),
+    ]);
+  });
+
+  it("takes the evidence text from the config and drops unknown activities", async () => {
+    const { db, rows } = fakeDb();
+    await migrate(db, {
+      closedBlocks: [
+        {
+          activityId: cfg.activities[0]!.id,
+          activityType: cfg.activities[0]!.activityType,
+          params: { rationaleText: "forged" },
+          status: "skipped",
+        },
+        {
+          activityId: "forged",
+          activityType: "forged",
+          params: {},
+          status: "done",
+        },
+      ],
+    });
+    const [program] = rows("program") as {
+      items: { create: { rationaleText: string; status: string }[] };
+    }[];
+    expect(program!.items.create).toHaveLength(1);
+    expect(program!.items.create[0]!.status).toBe("skipped");
+    expect(program!.items.create[0]!.rationaleText).not.toBe("forged");
+  });
+
+  it("does not replace what an existing account already has", async () => {
+    const { db, rows } = fakeDb({
+      constraintSets: 1,
+      linked: ["lichess"],
+      calibratedAt: new Date(NOW),
+      programsToday: 1,
+    });
+    await migrate(db);
+    for (const table of [
+      "constraintSet",
+      "platformConnection",
+      "snapshot",
+      "assessment",
+      "program",
+    ]) {
+      expect(rows(table), table).toEqual([]);
+    }
   });
 });

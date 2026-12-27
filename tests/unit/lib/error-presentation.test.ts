@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import {
   errorMessage,
@@ -41,14 +41,14 @@ describe("error presentation", () => {
 
   it("explains stale, missing, throttled, and offline failures", () => {
     expect(presentError({ data: { code: "CONFLICT" } }, fallback).heading).toBe(
-      "The page changed",
+      "Page out of date",
     );
     expect(
       presentError({ data: { code: "NOT_FOUND" } }, fallback).heading,
     ).toBe("No longer available");
     expect(
       presentError({ data: { code: "TOO_MANY_REQUESTS" } }, fallback).heading,
-    ).toBe("Try again shortly");
+    ).toBe("Too many requests");
     expect(presentError({ message: "Failed to fetch" }, fallback).heading).toBe(
       "Connection lost",
     );
@@ -65,21 +65,5 @@ describe("error presentation", () => {
     expect(shouldRetryRequest(0, { data: { code: "UNAUTHORIZED" } })).toBe(
       false,
     );
-  });
-
-  it("suppresses sign-in expired error when in guest session", () => {
-    const error = { data: { code: "UNAUTHORIZED" } };
-    expect(presentError(error, fallback).heading).toBe("Sign-in expired");
-
-    const mockStorage = {
-      getItem: (key: string) =>
-        key === "mainline_guest_session_data"
-          ? JSON.stringify({ baseline: { username: "guest" } })
-          : null,
-    };
-    vi.stubGlobal("localStorage", mockStorage);
-
-    expect(presentError(error, fallback).heading).toBe("Session unavailable");
-    vi.unstubAllGlobals();
   });
 });

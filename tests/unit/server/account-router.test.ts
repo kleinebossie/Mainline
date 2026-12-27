@@ -69,7 +69,7 @@ describe("account router privacy orchestration", () => {
     ).rejects.toMatchObject({
       code: "CONFLICT",
       message:
-        "The data-use notice changed. Review the current notice and try again.",
+        "The research notice changed. Read the updated notice and try again.",
     });
   });
 
@@ -95,23 +95,6 @@ describe("account router privacy orchestration", () => {
     await expect(caller().deleteAccount()).resolves.toEqual({
       ok: true,
       state: "erased",
-    });
-  });
-
-  it("handles unauthenticated guest migration safely without throwing 401", async () => {
-    const unauthenticatedCaller = accountRouter.createCaller({
-      session: null,
-      prisma: {} as never,
-    } as never);
-
-    const result = await unauthenticatedCaller.migrateGuestSession({
-      activityEvents: [],
-    });
-    expect(result).toEqual({
-      migrated: false,
-      itemsMigrated: 0,
-      hasAssessment: false,
-      hasConstraints: false,
     });
   });
 });

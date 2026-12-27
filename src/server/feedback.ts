@@ -7,15 +7,12 @@ import {
   type TrainingPreferences,
 } from "@/lib/decision-input";
 import {
-  preferenceOverrideInputSchema,
   productFeedbackInputSchema,
-  safeRouteContext,
   trainingFeedbackInputSchema,
   type ProductFeedbackInput,
   type TrainingFeedbackInput,
 } from "@/lib/feedback";
 import { DAY_MS, systemClock, type Clock } from "@/lib/clock";
-import { PROGRAM_ITEM_TERMINAL_STATUSES } from "@/lib/tracker";
 import {
   loadMethodology,
   rollUpTrainingPreferences,
@@ -100,7 +97,7 @@ async function ownedProgramItem(
       params: true,
     },
   });
-  if (!item) throw expectedError.notFound("That training block was not found.");
+  if (!item) throw expectedError.notFound("That block was not found.");
   return item;
 }
 
@@ -113,7 +110,7 @@ async function requireOwnedProgram(
     where: { id: programId, userId },
     select: { id: true },
   });
-  if (!program) throw expectedError.notFound("That program was not found.");
+  if (!program) throw expectedError.notFound("That session was not found.");
   return program;
 }
 
@@ -134,7 +131,7 @@ export async function submitTrainingFeedback(
   );
   if (input.frictionTags.some((tag) => !allowedFriction.has(tag))) {
     throw expectedError.badRequest(
-      "One or more friction choices were not accepted.",
+      "One or more feedback tags were not accepted.",
     );
   }
   const occurredAt = new Date(clock.now());
@@ -162,9 +159,7 @@ export async function submitTrainingFeedback(
       : null;
     const programId = item?.programId ?? input.programId ?? null;
     if (input.programId && item && input.programId !== item.programId) {
-      throw expectedError.badRequest(
-        "The selected program and training block do not match.",
-      );
+      throw expectedError.badRequest("That session and block do not match.");
     }
     if (!item && programId) await requireOwnedProgram(tx, userId, programId);
 
@@ -176,7 +171,7 @@ export async function submitTrainingFeedback(
     });
     if (recentCount >= TRAINING_FEEDBACK_DAILY_LIMIT) {
       throw expectedError.tooManyRequests(
-        "Training feedback is temporarily limited. Try again tomorrow.",
+        "You have reached the daily limit for training feedback. Try again tomorrow.",
       );
     }
 
@@ -302,7 +297,7 @@ export async function submitProductFeedback(
     });
     if (recentCount >= PRODUCT_FEEDBACK_DAILY_LIMIT) {
       throw expectedError.tooManyRequests(
-        "Product feedback is temporarily limited. Try again tomorrow.",
+        "You have reached the daily limit for feedback. Try again tomorrow.",
       );
     }
     const created = await tx.productFeedback.create({
@@ -311,7 +306,6 @@ export async function submitProductFeedback(
         requestId: input.requestId,
         category: input.category,
         message: input.message,
-        routeContext: safeRouteContext(input.routeContext),
         contactAllowed: input.contactAllowed,
         methodologyVersion: cfg.version,
         appVersion: process.env.VERCEL_GIT_COMMIT_SHA ?? "development",
@@ -321,163 +315,6 @@ export async function submitProductFeedback(
     });
     return { ok: true as const, id: created.id };
   });
-}
-
-/** An explicit override may only add a positive preference for an eligible activity. */
-export async function setPositiveTrainingPreference(
-  db: Db,
-  userId: string,
-  raw: { activityType: string | null },
-) {
-  const input = preferenceOverrideInputSchema.parse(raw);
-  const cfg = loadMethodology();
-  const activityTypes = new Set(
-    cfg.activities.map((item) => item.activityType),
-  );
-  if (input.activityType && !activityTypes.has(input.activityType)) {
-    throw expectedError.badRequest("That training activity was not accepted.");
-  }
-  const override = input.activityType
-    ? {
-        ...emptyPreferences(cfg.version),
-        enjoyment: { [input.activityType]: 1 },
-      }
-    : null;
-  await db.$transaction(async (tx) => {
-    await lockUserProgramMutation(tx, userId);
-    await tx.trainingPreferenceState.upsert({
-      where: { userId },
-      create: {
-        userId,
-        preferences: json(emptyPreferences(cfg.version)),
-        userOverride: override ? json(override) : undefined,
-      },
-      update: { userOverride: override ? json(override) : Prisma.JsonNull },
-    });
-  });
-  return { ok: true as const, activityType: input.activityType };
-}
-
-/** Reset ignores older fit evidence without deleting the auditable source records. */
-export async function resetTrainingPreferences(
-  db: Db,
-  userId: string,
-  clock: Clock = systemClock,
-) {
-  const cfg = loadMethodology();
-  await db.$transaction(async (tx) => {
-    await lockUserProgramMutation(tx, userId);
-    await tx.trainingPreferenceState.upsert({
-      where: { userId },
-      create: {
-        userId,
-        preferences: json(emptyPreferences(cfg.version)),
-        userOverride: undefined,
-        resetAt: new Date(clock.now()),
-      },
-      update: {
-        preferences: json(emptyPreferences(cfg.version)),
-        userOverride: Prisma.JsonNull,
-        resetAt: new Date(clock.now()),
-      },
-    });
-  });
-  return { ok: true as const };
-}
-
-export async function getFeedbackSettings(db: Db, userId: string) {
-  const cfg = loadMethodology();
-  if (!cfg.trainingFit) {
-    throw new Error("Active methodology has no training-fit policy");
-  }
-  const [state, program, items] = await Promise.all([
-    db.trainingPreferenceState.findUnique({
-      where: { userId },
-      select: {
-        preferences: true,
-        userOverride: true,
-        resetAt: true,
-        updatedAt: true,
-      },
-    }),
-    db.program.findFirst({
-      where: { userId, status: "active" },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      select: { id: true },
-    }),
-    db.programItem.findMany({
-      where: {
-        program: { userId },
-        status: { in: [...PROGRAM_ITEM_TERMINAL_STATUSES] },
-      },
-      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
-      take: 12,
-      select: {
-        id: true,
-        programId: true,
-        activityType: true,
-        status: true,
-        date: true,
-      },
-    }),
-  ]);
-  const parsedPreferences = trainingPreferencesSchema.safeParse(
-    state?.preferences,
-  );
-  const parsedOverrideResult = trainingPreferencesSchema.safeParse(
-    state?.userOverride,
-  );
-  const parsedOverride = parsedOverrideResult.success
-    ? parsedOverrideResult.data
-    : null;
-  const preferredActivity = parsedOverride
-    ? (Object.entries(parsedOverride.enjoyment ?? {}).find(
-        ([, score]) => score > 0,
-      )?.[0] ?? null)
-    : null;
-  return {
-    state: state
-      ? {
-          preferences: parsedPreferences.success
-            ? parsedPreferences.data
-            : emptyPreferences(cfg.version),
-          preferredActivity,
-          resetAt: state.resetAt?.getTime() ?? null,
-          updatedAt: state.updatedAt.getTime(),
-        }
-      : {
-          preferences: emptyPreferences(cfg.version),
-          preferredActivity: null,
-          resetAt: null,
-          updatedAt: 0,
-        },
-    activeProgramId: program?.id ?? null,
-    recentItems: items.map((item) => ({
-      ...item,
-      date: item.date.getTime(),
-    })),
-    activities: [...new Set(cfg.activities.map((item) => item.activityType))]
-      .sort()
-      .map((activityType) => ({
-        activityType,
-        label:
-          cfg.activities.find((item) => item.activityType === activityType)
-            ?.label ?? activityType,
-      })),
-    frictionTags: cfg.trainingFit.frictionTags.map((tag) => ({
-      value: tag.id,
-      label: tag.label,
-    })),
-    boundary: {
-      text: cfg.trainingFit.boundaryExplanation.value,
-      grade: cfg.trainingFit.boundaryExplanation.grade,
-      tier: cfg.trainingFit.boundaryExplanation.tier,
-      citationKey: cfg.trainingFit.boundaryExplanation.citationKey,
-      soften:
-        cfg.trainingFit.boundaryExplanation.grade === "C" ||
-        cfg.trainingFit.boundaryExplanation.grade === "D",
-    },
-  };
 }
 
 /** Select one sparse prompt from persisted behavior and prior prompt exposure. */

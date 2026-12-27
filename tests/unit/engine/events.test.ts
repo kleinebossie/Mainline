@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { loadMethodology } from "@/methodology/loader";
-import { onStateChange, clampReminderCadence } from "@/engine/events";
+import { onStateChange } from "@/engine/events";
 import {
   consistencyGrid,
   consistencyStreak,
@@ -29,22 +29,6 @@ describe("onStateChange (engine event bus → persistable drafts)", () => {
     expect(tick).toBeDefined();
     expect(tick!.copyKey).toBe("streak_tick");
     expect(tick!.payload.streakDay).toBe(3);
-  });
-});
-
-describe("clampReminderCadence (anti-nag cap)", () => {
-  it("clamps any request to the config ceiling (reminders capped)", () => {
-    const cap = cfg.engagement.reminderCadenceCapPerDay.value;
-    expect(clampReminderCadence(99, cfg)).toBe(cap);
-    expect(clampReminderCadence(cap + 5, cfg)).toBe(cap);
-  });
-
-  it("passes through an in-range request and floors negatives/garbage to 0", () => {
-    const cap = cfg.engagement.reminderCadenceCapPerDay.value;
-    expect(clampReminderCadence(Math.min(1, cap), cfg)).toBe(Math.min(1, cap));
-    expect(clampReminderCadence(0, cfg)).toBe(0);
-    expect(clampReminderCadence(-3, cfg)).toBe(0);
-    expect(clampReminderCadence(Number.NaN, cfg)).toBe(0);
   });
 });
 

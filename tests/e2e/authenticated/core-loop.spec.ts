@@ -1,6 +1,7 @@
 import { PrismaClient, type Prisma } from "@prisma/client";
 
 import { expect, test } from "../fixtures/authenticated";
+import { playMove } from "../fixtures/page";
 import { requireDisposablePlaywrightDatabaseUrl } from "../setup/database";
 import { resetCoreLoopFixture } from "../setup/global";
 
@@ -155,58 +156,6 @@ function focusSnapshot(focus: {
   };
 }
 
-function forecastSnapshot(forecast: {
-  id: string;
-  userId: string;
-  weeklyFocusId: string;
-  date: Date;
-  plannedBlocks: Prisma.JsonValue;
-  expectedMinutes: number;
-  focusLinks: string[];
-  dueReviewPressure: Prisma.JsonValue;
-  rationaleSnapshots: Prisma.JsonValue;
-  methodologyVersion: string;
-  inputSnapshot: Prisma.JsonValue;
-  status: string;
-  createdAt: Date;
-}) {
-  return {
-    id: forecast.id,
-    userId: forecast.userId,
-    weeklyFocusId: forecast.weeklyFocusId,
-    date: forecast.date.toISOString(),
-    plannedBlocks: forecast.plannedBlocks,
-    expectedMinutes: forecast.expectedMinutes,
-    focusLinks: forecast.focusLinks,
-    dueReviewPressure: forecast.dueReviewPressure,
-    rationaleSnapshots: forecast.rationaleSnapshots,
-    methodologyVersion: forecast.methodologyVersion,
-    inputSnapshot: forecast.inputSnapshot,
-    createdAt: forecast.createdAt.toISOString(),
-  };
-}
-
-function revisionSnapshot(revision: {
-  id: string;
-  userId: string;
-  previousFocusId: string | null;
-  newFocusId: string | null;
-  previousForecastId: string | null;
-  newForecastId: string | null;
-  trigger: string;
-  changedFields: Prisma.JsonValue;
-  gradedDecisions: Prisma.JsonValue;
-  methodologyVersion: string;
-  occurredAt: Date;
-  createdAt: Date;
-}) {
-  return {
-    ...revision,
-    occurredAt: revision.occurredAt.toISOString(),
-    createdAt: revision.createdAt.toISOString(),
-  };
-}
-
 test.describe.configure({ mode: "serial" });
 
 test.beforeEach(async () => {
@@ -220,7 +169,7 @@ test.beforeEach(async () => {
   }
 });
 
-test("normal core loop persists outcomes, adaptation, history, replan, and feedback", async ({
+test("normal core loop persists outcomes, adaptation, history, and a new plan", async ({
   coreLoopPage,
   coreLoopUser,
 }) => {
@@ -250,40 +199,15 @@ test("normal core loop persists outcomes, adaptation, history, replan, and feedb
       db.program.count({ where: { userId: coreLoopUser.id } }),
     ).resolves.toBe(0);
 
-    await coreLoopPage.goto("/onboarding");
-    await expect(
-      coreLoopPage.getByRole("heading", { name: "Set up your training" }),
-    ).toBeVisible();
-    await expect(coreLoopPage.getByText("2 of 5 steps done")).toBeVisible();
-    await expect(
-      coreLoopPage.getByText("0 of 1 required steps done"),
-    ).toBeVisible();
-    const constraintsStep = coreLoopPage.getByRole("listitem").filter({
-      hasText: "Your time, goals & formats",
-    });
-    await expect(constraintsStep).toContainText("Start");
-    await constraintsStep.getByRole("link", { name: "Start" }).click();
-
-    await expect(coreLoopPage).toHaveURL(/\/onboarding\/constraints$/);
+    // An account that did not finish setup lands there from any training page.
+    await coreLoopPage.goto("/today");
+    await expect(coreLoopPage).toHaveURL(/\/onboarding$/);
     await coreLoopPage
-      .getByLabel(/Custom minutes:/)
-      .fill(String(INITIAL_MINUTES));
-    await coreLoopPage.getByLabel("Rapid", { exact: false }).check();
-    await coreLoopPage.getByLabel("Screen only", { exact: false }).check();
-    await coreLoopPage
-      .getByRole("button", { name: /Continue setup/i })
+      .getByRole("button", { name: `${INITIAL_MINUTES} minutes` })
       .click();
-    await expect(coreLoopPage).toHaveURL(/\/connections$/);
-
-    await coreLoopPage
-      .getByRole("link", { name: /Continue to calibration/i })
-      .click();
-    await expect(coreLoopPage).toHaveURL(/\/onboarding\/calibration$/);
-
-    await coreLoopPage
-      .getByRole("link", { name: /^Continue/i })
-      .click();
-    await expect(coreLoopPage).toHaveURL(/\/onboarding\/reveal$/);
+    await coreLoopPage.getByRole("button", { name: /^Rapid/ }).click();
+    await coreLoopPage.getByRole("button", { name: "Continue" }).click();
+    await expect(coreLoopPage).toHaveURL(/step=account$/);
 
     const savedConstraints = await db.constraintSet.findFirstOrThrow({
       where: { userId: coreLoopUser.id, isCurrent: true },
@@ -303,28 +227,12 @@ test("normal core loop persists outcomes, adaptation, history, replan, and feedb
     });
     expect(savedConstraints.ifThenPlan).toBeNull();
 
-    await expect(
-      coreLoopPage.getByText("What your games reveal", { exact: true }),
-    ).toBeVisible();
-    await expect(
-      coreLoopPage.getByText(/No analysed games yet, so we won't guess/),
-    ).toBeVisible();
-    await expect(
-      db.importedGame.count({ where: { userId: coreLoopUser.id } }),
-    ).resolves.toBe(0);
-    const revealedUser = await db.user.findUniqueOrThrow({
-      where: { id: coreLoopUser.id },
-      select: { setupRevealSeenAt: true },
-    });
-    expect(revealedUser.setupRevealSeenAt).not.toBeNull();
-
-    await coreLoopPage
-      .getByRole("button", { name: /Build my first session/ })
-      .click();
+    // The linked account is already listed, and the level check is already done.
+    await expect(coreLoopPage.getByText(coreLoopUser.id)).toBeVisible();
+    await coreLoopPage.getByRole("button", { name: "Continue" }).click();
+    await expect(coreLoopPage).toHaveURL(/\/onboarding\/calibration$/);
+    await coreLoopPage.locator('main a[href="/today"]').last().click();
     await expect(coreLoopPage).toHaveURL(/\/today$/);
-    await expect(
-      coreLoopPage.getByRole("heading", { name: "Today", exact: true }),
-    ).toBeVisible();
 
     await expect
       .poll(
@@ -400,16 +308,6 @@ test("normal core loop persists outcomes, adaptation, history, replan, and feedb
     expect(initialFocus.confidence).toBe("insufficient");
     expectGradedRationaleSnapshots(initialFocus.rationaleSnapshots);
     const initialFocusPayload = focusSnapshot(initialFocus);
-    const initialForecasts = await db.programDayForecast.findMany({
-      where: { userId: coreLoopUser.id },
-      orderBy: [{ date: "asc" }, { createdAt: "asc" }, { id: "asc" }],
-    });
-    expect(initialForecasts).toHaveLength(7);
-    for (const forecast of initialForecasts) {
-      expectGradedRationaleSnapshots(forecast.rationaleSnapshots);
-    }
-    const initialForecastPayloads = initialForecasts.map(forecastSnapshot);
-
     await coreLoopPage
       .locator(`a[href="/train/${puzzleItem.id}"]`)
       .first()
@@ -417,31 +315,15 @@ test("normal core loop persists outcomes, adaptation, history, replan, and feedb
     await expect(coreLoopPage).toHaveURL(
       new RegExp(`/train/${puzzleItem.id}$`),
     );
-    await expect(
-      coreLoopPage.getByRole("heading", { name: "Current puzzle" }),
-    ).toBeVisible();
-    await coreLoopPage.locator("#interactive-board-square-e7").click();
-    await coreLoopPage.locator("#interactive-board-square-e5").click();
-    await expect(
-      coreLoopPage.getByText("Solved", { exact: true }),
-    ).toBeVisible();
-    const continueButton = coreLoopPage.getByRole("button", {
-      name: "Continue",
-    });
-    await expect(continueButton).toBeEnabled();
-    await continueButton.click();
-    await expect(
-      coreLoopPage.getByText("Session complete", { exact: true }),
-    ).toBeVisible();
-    const backToToday = coreLoopPage.getByRole("button", {
+    await expect(coreLoopPage.locator('[data-square="e4"] svg')).toBeVisible();
+    await playMove(coreLoopPage, "e7", "e5");
+    await coreLoopPage.getByRole("button", { name: "Finish block" }).click();
+    const backToToday = coreLoopPage.getByRole("link", {
       name: "Back to Today",
     });
-    await expect(backToToday).toBeEnabled();
+    await expect(backToToday).toBeVisible();
     await backToToday.click();
     await expect(coreLoopPage).toHaveURL(/\/today$/);
-    await expect(
-      coreLoopPage.getByText(/1 done, 0 skipped, \d+ remaining/),
-    ).toBeVisible();
 
     await expect
       .poll(
@@ -517,16 +399,13 @@ test("normal core loop persists outcomes, adaptation, history, replan, and feedb
     const completedItemPayload = itemSnapshot(completedItemBeforeReplan);
     const outcomePayload = eventSnapshot(outcomeBeforeReplan);
 
-    const timeInput = coreLoopPage.getByLabel(
-      "How much time do you have today?",
-    );
+    await coreLoopPage.getByRole("button", { name: "Change time" }).click();
+    const timeSheet = coreLoopPage.getByRole("dialog");
+    const timeInput = timeSheet.locator('input[type="number"]');
     await expect(timeInput).toHaveValue(String(INITIAL_MINUTES));
     await timeInput.fill(String(REPLAN_MINUTES));
-    coreLoopPage.once("dialog", (dialog) => dialog.accept());
-    await coreLoopPage.getByRole("button", { name: "Update plan" }).click();
-    await expect(
-      coreLoopPage.getByText("Plan updated", { exact: true }),
-    ).toBeVisible();
+    await timeSheet.locator('button[type="submit"]').click();
+    await expect(timeSheet).toBeHidden();
 
     await expect
       .poll(
@@ -569,19 +448,6 @@ test("normal core loop persists outcomes, adaptation, history, replan, and feedb
       { minutesPerDay: INITIAL_MINUTES, isCurrent: false, version: 1 },
       { minutesPerDay: REPLAN_MINUTES, isCurrent: true, version: 2 },
     ]);
-    const revision = await db.programRevision.findFirstOrThrow({
-      where: { userId: coreLoopUser.id, trigger: "explicit_replan" },
-      orderBy: [{ occurredAt: "desc" }, { id: "desc" }],
-    });
-    expect(revision.userId).toBe(coreLoopUser.id);
-    expect(revision.previousForecastId).not.toBeNull();
-    expect(revision.newForecastId).not.toBeNull();
-    expect(revision.changedFields).toEqual(
-      expect.arrayContaining(["expectedMinutes"]),
-    );
-    expectGradedRationaleSnapshots(revision.gradedDecisions);
-    const revisionPayload = revisionSnapshot(revision);
-
     const historicalProgram = await db.program.findUniqueOrThrow({
       where: { id: initialProgram.id },
     });
@@ -610,143 +476,18 @@ test("normal core loop persists outcomes, adaptation, history, replan, and feedb
         }),
       ),
     ).toEqual(initialFocusPayload);
-    expect(
-      (
-        await Promise.all(
-          initialForecasts.map((forecast) =>
-            db.programDayForecast.findUniqueOrThrow({
-              where: { id: forecast.id },
-            }),
-          ),
-        )
-      ).map(forecastSnapshot),
-    ).toEqual(initialForecastPayloads);
     expect(initialItemBeforeOutcome.status).toBe("pending");
     expect(completedItemPayload.status).toBe("done");
     expect({ ...completedItemPayload, status: "pending" }).toEqual(
       initialItemBeforeOutcome,
     );
 
-    const history = coreLoopPage.locator("section").filter({
-      has: coreLoopPage.getByRole("heading", { name: "History" }),
+    // Both plans of the day show as one session, with the finished block in it.
+    await coreLoopPage.goto("/progress");
+    const sessions = coreLoopPage.locator("section").filter({
+      has: coreLoopPage.getByRole("heading", { name: "Past sessions" }),
     });
-    const historyDay = history.locator("summary").filter({
-      hasText: "2 plan versions",
-    });
-    await expect(historyDay).toBeVisible();
-    await historyDay.click();
-    await expect(
-      history.getByText("Earlier plan", { exact: true }),
-    ).toBeVisible();
-
-    const behavioralCountsBeforeFeedback = {
-      events: await db.activityEvent.count({
-        where: { userId: coreLoopUser.id },
-      }),
-      adaptationLogs: await db.adaptationLog.count({
-        where: { userId: coreLoopUser.id },
-      }),
-      skillSnapshots: await db.skillStateSnapshot.count({
-        where: { userId: coreLoopUser.id },
-      }),
-    };
-    await coreLoopPage.goto(
-      `/settings?programItemId=${encodeURIComponent(puzzleItem.id)}&source=contextual#feedback`,
-    );
-    const feedbackPanel = coreLoopPage.locator("#training-fit");
-    await expect(
-      feedbackPanel.getByRole("heading", {
-        name: "Tell us how delivery fit your life",
-      }),
-    ).toBeVisible();
-    await expect(feedbackPanel.getByLabel("Training block")).toHaveValue(
-      puzzleItem.id,
-    );
-    await feedbackPanel.getByLabel("Felt relevant").selectOption("relevant");
-    await feedbackPanel.getByLabel("Enjoyment").selectOption("enjoyed");
-    await feedbackPanel.getByLabel("Time fit").selectOption("fits");
-    await feedbackPanel
-      .getByLabel("Anything else? Optional")
-      .fill("The generated puzzle fit this session.");
-    await feedbackPanel
-      .getByRole("button", { name: "Save training feedback" })
-      .click();
-    await expect(
-      feedbackPanel.getByText(
-        "Training feedback saved. The prescription itself was not weakened.",
-      ),
-    ).toBeVisible();
-
-    const feedback = await db.trainingFeedback.findFirstOrThrow({
-      where: { userId: coreLoopUser.id, programItemId: puzzleItem.id },
-      orderBy: [{ occurredAt: "desc" }, { id: "desc" }],
-    });
-    expect(feedback).toMatchObject({
-      userId: coreLoopUser.id,
-      programId: initialProgram.id,
-      programItemId: puzzleItem.id,
-      scope: "item",
-      source: "contextual",
-      relevance: "relevant",
-      enjoyment: "enjoyed",
-      timeFit: "fits",
-      frictionTags: [],
-      comment: "The generated puzzle fit this session.",
-    });
-    const preferenceState = await db.trainingPreferenceState.findUniqueOrThrow({
-      where: { userId: coreLoopUser.id },
-    });
-    expect(preferenceState.userId).toBe(coreLoopUser.id);
-    expect(asRecord(preferenceState.preferences).evidenceCount).toBe(1);
-    await expect(
-      Promise.all([
-        db.activityEvent.count({ where: { userId: coreLoopUser.id } }),
-        db.adaptationLog.count({ where: { userId: coreLoopUser.id } }),
-        db.skillStateSnapshot.count({ where: { userId: coreLoopUser.id } }),
-      ]),
-    ).resolves.toEqual([
-      behavioralCountsBeforeFeedback.events,
-      behavioralCountsBeforeFeedback.adaptationLogs,
-      behavioralCountsBeforeFeedback.skillSnapshots,
-    ]);
-
-    const finalProgram = await db.program.findUniqueOrThrow({
-      where: { id: initialProgram.id },
-    });
-    const finalItem = await db.programItem.findUniqueOrThrow({
-      where: { id: puzzleItem.id },
-    });
-    const finalOutcome = await db.activityEvent.findUniqueOrThrow({
-      where: { id: outcome.id },
-    });
-    expect(programSnapshot(finalProgram)).toEqual(initialProgramPayload);
-    expect(itemSnapshot(finalItem)).toEqual(completedItemPayload);
-    expect(eventSnapshot(finalOutcome)).toEqual(outcomePayload);
-    expect(
-      focusSnapshot(
-        await db.weeklyFocus.findUniqueOrThrow({
-          where: { id: initialFocus.id },
-        }),
-      ),
-    ).toEqual(initialFocusPayload);
-    expect(
-      (
-        await Promise.all(
-          initialForecasts.map((forecast) =>
-            db.programDayForecast.findUniqueOrThrow({
-              where: { id: forecast.id },
-            }),
-          ),
-        )
-      ).map(forecastSnapshot),
-    ).toEqual(initialForecastPayloads);
-    expect(
-      revisionSnapshot(
-        await db.programRevision.findUniqueOrThrow({
-          where: { id: revision.id },
-        }),
-      ),
-    ).toEqual(revisionPayload);
+    await expect(sessions.getByText("Done", { exact: true })).toHaveCount(1);
   } finally {
     await db.$disconnect();
   }

@@ -1,6 +1,5 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import {
-  loadMethodology,
   selectWeeklyFocus,
   shouldReviseWeeklyFocus,
   type MethodologyConfig,
@@ -12,7 +11,6 @@ import {
 } from "@/lib/decision-input";
 import { weeklyFocusSchema, type WeeklyFocus } from "@/lib/weekly-focus";
 import { findActiveWeeklyFocus, replaceWeeklyFocus } from "@/db/weekly-focus";
-import { expectedError } from "@/server/errors";
 import { DAY_MS } from "@/lib/clock";
 
 type Db = Pick<PrismaClient, "weeklyFocus" | "$transaction">;
@@ -44,13 +42,6 @@ function providerInput(s: ProgramDecisionInput): WeeklyFocusInput {
     activityRecency: s.activityRecency,
     trainingPreferences: s.trainingPreferences,
   };
-}
-
-export function recommendationForPersistedFocus(
-  focus: WeeklyFocus,
-  cfg: MethodologyConfig,
-) {
-  return selectWeeklyFocus(providerInput(focus.inputSnapshot), cfg);
 }
 
 function decode(row: {
@@ -132,86 +123,6 @@ export async function ensureWeeklyFocus(
     selectedAlternative: null,
     revisionTrigger: trigger,
     expectedActiveId: active?.id ?? null,
-  });
-  return decode(row);
-}
-
-export async function getWeeklyFocus(db: Db, userId: string) {
-  const row = await findActiveWeeklyFocus(db, userId);
-  return row ? decode(row) : null;
-}
-
-export async function selectPersistedFocusChoice(
-  db: Db,
-  userId: string,
-  weeklyFocusId: string,
-  focusAreas: string[],
-) {
-  const active = await getWeeklyFocus(db, userId);
-  if (!active) {
-    throw expectedError.notFound(
-      "Your weekly focus is no longer available. Reload Today for the latest plan.",
-    );
-  }
-  if (active.id !== weeklyFocusId)
-    throw expectedError.conflict(
-      "Your weekly focus changed. Reload Today before choosing again.",
-    );
-  if (
-    active.focusAreas.length === focusAreas.length &&
-    active.focusAreas.every(
-      (focusArea, index) => focusArea === focusAreas[index],
-    )
-  ) {
-    return active;
-  }
-
-  const cfg = loadMethodology(active.methodologyVersion);
-  const recommendation = recommendationForPersistedFocus(active, cfg);
-  const isRecommendation =
-    recommendation.focusAreas.length === focusAreas.length &&
-    recommendation.focusAreas.every(
-      (focusArea, index) => focusArea === focusAreas[index],
-    );
-  const alternative =
-    focusAreas.length === 1
-      ? active.alternatives.find((item) => item.focusArea === focusAreas[0])
-      : undefined;
-  if (!isRecommendation && !alternative)
-    throw expectedError.badRequest(
-      "That focus option is no longer available. Reload Today and choose from the latest options.",
-    );
-
-  const selectedFocusAreas = isRecommendation
-    ? recommendation.focusAreas
-    : [alternative!.focusArea];
-  const supportingSignals = isRecommendation
-    ? recommendation.supportingSignals
-    : [
-        {
-          focusArea: alternative!.focusArea,
-          score: alternative!.score,
-          sources: alternative!.supportingSources,
-        },
-      ];
-  const row = await replaceWeeklyFocus(db, {
-    userId,
-    weekStart: new Date(active.weekStart),
-    focusAreas: selectedFocusAreas,
-    supportingSignals: supportingSignals as unknown as Prisma.InputJsonValue,
-    confidence: active.confidence,
-    methodologyVersion: active.methodologyVersion,
-    inputSnapshot: active.inputSnapshot as unknown as Prisma.InputJsonValue,
-    rationaleSnapshots: [
-      recommendation.rationale,
-      ...(!isRecommendation && alternative ? [alternative.tradeoff] : []),
-    ] as unknown as Prisma.InputJsonValue,
-    alternatives: active.alternatives as unknown as Prisma.InputJsonValue,
-    selectedAlternative: isRecommendation ? null : alternative!.focusArea,
-    revisionTrigger: isRecommendation
-      ? "user_recommendation"
-      : "user_alternative",
-    expectedActiveId: active.id,
   });
   return decode(row);
 }

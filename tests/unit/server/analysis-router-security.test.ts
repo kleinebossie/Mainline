@@ -20,26 +20,6 @@ function authorizedContext(prisma: Record<string, unknown>) {
 }
 
 describe("analysis session security boundaries", () => {
-  it("scopes the browser analysis queue to manual PGN imports", async () => {
-    const findMany = vi.fn().mockResolvedValue([]);
-    const context = authorizedContext({
-      importedGame: { findMany },
-    });
-
-    await expect(
-      analysisRouter.createCaller(context).pending({ platform: "manual" }),
-    ).resolves.toEqual([]);
-    expect(findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({
-          userId: "user-1",
-          platform: "manual",
-          analysis: { is: null },
-        }),
-      }),
-    );
-  });
-
   it("returns the stored result without replaying a repeated request", async () => {
     const importedGame = {
       findFirst: vi.fn(),
@@ -168,7 +148,7 @@ describe("analysis session security boundaries", () => {
   });
 });
 
-describe("guided review queue authorization (queueGames)", () => {
+describe("analysis block queue", () => {
   const ITEM_DATE = new Date("2026-08-24T00:00:00Z");
 
   vi.useFakeTimers();
@@ -200,37 +180,20 @@ describe("guided review queue authorization (queueGames)", () => {
     });
 
     await expect(
-      analysisRouter
-        .createCaller(context)
-        .queueGames({ programItemId: "item-1" }),
+      analysisRouter.createCaller(context).queue({ programItemId: "item-1" }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
     expect(findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: "item-1", program: { userId: "user-1" } },
+        where: {
+          id: "item-1",
+          activityType: "analyse",
+          program: { userId: "user-1" },
+        },
       }),
     );
   });
 
-  it("rejects a queue request for a non-analyse item", async () => {
-    const context = queueContext({
-      programItem: {
-        findFirst: vi.fn().mockResolvedValue({
-          id: "item-2",
-          activityType: "puzzle_theme",
-          params: {},
-          date: ITEM_DATE,
-        }),
-      },
-    });
-
-    await expect(
-      analysisRouter
-        .createCaller(context)
-        .queueGames({ programItemId: "item-2" }),
-    ).rejects.toMatchObject({ code: "NOT_FOUND" });
-  });
-
-  it("returns the ordered queue plus the block's budget state for its own item", async () => {
+  it("returns the next game and the progress of its own block", async () => {
     const findEvents = vi.fn().mockResolvedValue([]);
     const context = queueContext({
       activityEvent: { findMany: findEvents },
@@ -240,6 +203,7 @@ describe("guided review queue authorization (queueGames)", () => {
           activityType: "analyse",
           params: { budgetMinutes: 30 },
           date: ITEM_DATE,
+          status: "pending",
         }),
       },
       importedGame: {
@@ -263,17 +227,15 @@ describe("guided review queue authorization (queueGames)", () => {
 
     const result = await analysisRouter
       .createCaller(context)
-      .queueGames({ programItemId: "item-3" });
+      .queue({ programItemId: "item-3" });
 
-    expect(result.budgetMinutes).toBe(30);
-    expect(result.targetCount).toBe(2);
-    expect(result.completedReviews).toBe(0);
-    expect(result.games).toHaveLength(1);
-    const game = result.games[0]!;
-    expect(game.id).toBe("game-new");
-    expect(game.opponent).toBe("Rival");
-    expect(game.promptRung).toBe("fresh");
-    expect(game.externalUrl).toBe("https://lichess.org/abc123");
+    expect(result).toEqual({
+      completed: 0,
+      targetCount: 2,
+      finished: false,
+      closed: false,
+      nextGameId: "game-new",
+    });
     // Budget accounting counts only this caller's reviews recorded today or later.
     expect(findEvents).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -303,34 +265,36 @@ describe("guided review queue authorization (queueGames)", () => {
           activityType: "analyse",
           params: {},
           date: ITEM_DATE,
+          status: "pending",
         }),
       },
       // One fake serves both helpers: unreviewedGames asks for scanned rows
       // (analysis.isNot) while gamesNeedingAnalysis asks for unscanned ones.
       importedGame: {
         findFirst: vi.fn().mockResolvedValue(null),
-        findMany: vi.fn(async ({
-          where,
-        }: {
-          where: { analysis?: { isNot?: unknown; is?: unknown } };
-        }) => {
-          const analysis = where.analysis;
-          if (analysis && "isNot" in analysis) return [];
-          if (analysis && "is" in analysis) return [unscanned];
-          throw new Error(
-            "Unexpected importedGame.findMany shape: " + JSON.stringify(where),
-          );
-        }),
+        findMany: vi.fn(
+          async ({
+            where,
+          }: {
+            where: { analysis?: { isNot?: unknown; is?: unknown } };
+          }) => {
+            const analysis = where.analysis;
+            if (analysis && "isNot" in analysis) return [];
+            if (analysis && "is" in analysis) return [unscanned];
+            throw new Error(
+              "Unexpected importedGame.findMany shape: " +
+                JSON.stringify(where),
+            );
+          },
+        ),
       },
     });
 
     const result = await analysisRouter
       .createCaller(context)
-      .queueGames({ programItemId: "item-4" });
+      .queue({ programItemId: "item-4" });
 
-    expect(result.games).toHaveLength(0);
-    expect(result.scanCandidate?.id).toBe("game-unscanned");
-    expect(result.scanCandidate?.opponent).toBe("Rival");
+    expect(result.nextGameId).toBe("game-unscanned");
   });
 
   it("reports fresh unreviewed games only inside the configured window", async () => {

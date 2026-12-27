@@ -5,7 +5,6 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 
 import {
   bandForRating,
-  interpretGameFeatures,
   loadMethodology,
   rationaleFor,
   type MethodologyConfig,
@@ -26,13 +25,9 @@ import {
 import { captureOperationalEvent } from "@/server/observability";
 import { ensureEndgameDrills } from "@/server/practice";
 import { assembleProgramDecisionInput } from "@/server/decision-input";
-import { resolveTacticalRating, gatherFeatures } from "@/server/profile";
+import { resolveTacticalRating } from "@/server/profile";
 import { ensureWeeklyFocus } from "@/server/weekly-focus";
 import { programWeeklyFocusSnapshotSchema } from "@/lib/weekly-focus";
-import {
-  refreshForecast,
-  type ForecastSource,
-} from "@/server/program-forecast";
 import { reconcileAnalysisItems } from "@/server/analysis-reconcile";
 
 type Db = Pick<
@@ -65,11 +60,33 @@ function comparableParams(raw: unknown): string {
     estMinutes: _estMinutes,
     dueItemRefs: _dueItemRefs,
     count: _count,
+    // Difficulty and themes follow results, so they change once a block is completed.
+    theme: _theme,
+    themes: _themes,
+    targetRating: _targetRating,
+    successTarget: _successTarget,
+    structure: _structure,
+    workedExample: _workedExample,
+    // The time budget sizes these, so a changed budget must not reopen finished work.
+    gameCount: _gameCount,
+    budgetMinutes: _budgetMinutes,
+    studyMinutes: _studyMinutes,
+    fitExplanation: _fitExplanation,
     ...rest
   } = raw as Record<string, unknown>;
   void _estMinutes;
   void _dueItemRefs;
   void _count;
+  void _theme;
+  void _themes;
+  void _targetRating;
+  void _successTarget;
+  void _structure;
+  void _workedExample;
+  void _gameCount;
+  void _budgetMinutes;
+  void _studyMinutes;
+  void _fitExplanation;
   const normalize = (value: unknown): unknown => {
     if (Array.isArray(value)) return value.map(normalize);
     if (value && typeof value === "object") {
@@ -160,7 +177,7 @@ export function exposureForPersistedItem(item: {
   };
 }
 
-function startOfDayUTC(epoch: number): Date {
+export function startOfDayUTC(epoch: number): Date {
   const d = new Date(epoch);
   return new Date(
     Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()),
@@ -169,17 +186,12 @@ function startOfDayUTC(epoch: number): Date {
 
 const themeRefId = (theme: string): string => `lichess_theme_${theme}`;
 
-export interface PreparedProgram {
-  saveInput: SaveProgramInput;
-  forecastSource: ForecastSource;
-}
-
-export async function prepareProgram(
+async function prepareProgram(
   db: Db,
   userId: string,
   clock: Clock = systemClock,
   preserveCompletedToday = false,
-): Promise<PreparedProgram> {
+): Promise<SaveProgramInput> {
   const cfg = loadMethodology();
 
   // Seed due endgames before snapshot assembly so they can enter this session.
@@ -208,6 +220,7 @@ export async function prepareProgram(
     dueItems,
     constraints,
     recentSuccessByTrack,
+    practiceAttempts,
     hasUnreviewedGames,
   } = generateInput;
   const weeklyFocus = await ensureWeeklyFocus(db, userId, snapshot, cfg);
@@ -221,27 +234,28 @@ export async function prepareProgram(
     dueItems,
     constraints,
     recentSuccessByTrack,
+    practiceAttempts,
     hasUnreviewedGames,
     clock,
     config: cfg,
   });
 
   // Replanning keeps closed work on the prior program and regenerates only pending work.
-  const completedRows = preserveCompletedToday
-    ? await db.program.findFirst({
-        where: { userId, status: "active" },
-        orderBy: { createdAt: "desc" },
-        select: {
-          items: {
-            where: { status: { in: [...PROGRAM_ITEM_TERMINAL_STATUSES] } },
-            select: { activityId: true, activityType: true, params: true },
-          },
+  // A second replan must still see blocks closed before the first one, so read every
+  // program of the day and not only the active one.
+  const completedToday = preserveCompletedToday
+    ? await db.programItem.findMany({
+        where: {
+          program: { userId },
+          date: startOfDayUTC(result.generatedAt),
+          status: { in: [...PROGRAM_ITEM_TERMINAL_STATUSES] },
         },
+        select: { activityId: true, activityType: true, params: true },
       })
-    : null;
+    : [];
   const itemsToPersist = preserveUnfinishedActivities(
     result.items,
-    completedRows?.items ?? [],
+    completedToday,
   );
 
   const wantedRefIds = [
@@ -267,7 +281,7 @@ export async function prepareProgram(
     weeklyFocus: programWeeklyFocusSnapshotSchema.parse(weeklyFocus),
   } as unknown as Prisma.InputJsonValue;
 
-  const saveInput: SaveProgramInput = {
+  return {
     userId,
     methodologyVersion: cfg.version,
     generationInput,
@@ -297,26 +311,6 @@ export async function prepareProgram(
       exposure: exposureForPersistedItem(it),
     })),
   };
-  return {
-    saveInput,
-    forecastSource: {
-      methodologyVersion: cfg.version,
-      generationInput,
-      items: saveInput.items.map((item) => ({
-        activityId: item.activityId,
-        activityType: item.activityType,
-        params: item.params,
-        dimensionsTargeted: item.dimensionsTargeted,
-        rationaleKey: item.rationaleKey,
-        rationaleText: item.rationaleText,
-        evidenceGrade: item.evidenceGrade,
-        evidenceTier: item.evidenceTier,
-        citationKey: item.citationKey,
-        confidence: item.confidence,
-        soften: item.soften,
-      })),
-    },
-  };
 }
 
 export async function generateAndSaveProgram(
@@ -327,39 +321,23 @@ export async function generateAndSaveProgram(
     preserveCompletedToday?: boolean;
     preventStartedReplacement?: boolean;
     reuseExistingDate?: boolean;
-    forecast?: {
-      trigger: string;
-      preserveCommittedToday: boolean;
-    };
   } = {},
 ): Promise<{ programId: string; reusedStartedProgram: boolean }> {
-  const prepared = await prepareProgram(
+  const input = await prepareProgram(
     db,
     userId,
     clock,
     options.preserveCompletedToday ?? false,
   );
-  const saved = await saveProgram(db, prepared.saveInput, {
+  const saved = await saveProgram(db, input, {
     preventStartedReplacement: options.preventStartedReplacement ?? false,
     reuseExistingDate: options.reuseExistingDate ?? false,
-    afterSave: options.forecast
-      ? async (tx) => {
-          await refreshForecast(
-            tx,
-            userId,
-            clock,
-            options.forecast!.trigger,
-            options.forecast!.preserveCommittedToday,
-            prepared.forecastSource,
-          );
-        }
-      : undefined,
   });
   const programId = saved.programId;
   captureOperationalEvent({
     operation: "program_generation",
     status: "success",
-    count: saved.reusedStartedProgram ? 0 : prepared.saveInput.items.length,
+    count: saved.reusedStartedProgram ? 0 : input.items.length,
   });
   return { programId, reusedStartedProgram: saved.reusedStartedProgram };
 }
@@ -413,7 +391,9 @@ export interface TodayProgram {
   items: TodayItem[];
 }
 
-function paramsOf(raw: unknown): ProgramItemParams & { estMinutes?: number } {
+export function paramsOf(
+  raw: unknown,
+): ProgramItemParams & { estMinutes?: number } {
   if (raw && typeof raw === "object") {
     return raw as ProgramItemParams & { estMinutes?: number };
   }
@@ -457,9 +437,12 @@ function rankedReviewThemes(
     .map(([theme]) => humanizeTheme(theme));
 }
 
-async function reviewThemesByItemId(
-  db: Db,
-  items: readonly ActiveProgram["items"][number][],
+export async function reviewThemesByItemId(
+  db: Pick<PrismaClient, "lichessPuzzle">,
+  items: readonly Pick<
+    ActiveProgram["items"][number],
+    "id" | "activityType" | "params"
+  >[],
 ): Promise<Map<string, string[]>> {
   const reviewItems = items.filter(
     (item) => item.activityType === "spaced_review",
@@ -574,57 +557,30 @@ export function toTodayItem(
   };
 }
 
-export interface GameSignal {
-  dimension: string;
-  dimensionLabel: string;
-  /** Normalized amount above the band threshold. */
-  severity: number;
-  confidence: string;
-  sampleSize: number;
-  evidenceGrade: string;
-  evidenceTier: number;
-  citationKey: string;
-  citationSource: string | null;
-  rationaleText: string;
-  soften: boolean;
-}
-
-export interface GameSignalsResult {
-  gamesAnalysed: number;
-  signals: GameSignal[];
-}
-
-export async function getGameSignals(
-  db: Db,
-  userId: string,
-): Promise<GameSignalsResult> {
-  const cfg = loadMethodology();
-  const tacticalRating = await resolveTacticalRating(db, userId, cfg);
-  const band = bandForRating(tacticalRating, cfg);
-  const features = await gatherFeatures(db, userId);
-  const signals = interpretGameFeatures({ features, band }, cfg);
-
-  const dimLabels = new Map(cfg.dimensions.map((d) => [d.id, d.label]));
-  const ledger = new Map(cfg.evidenceLedger.map((a) => [a.key, a.source]));
-
+/** What the user may expect and the goal of today, with the evidence for both. */
+export function honestyFor(cfg: MethodologyConfig): TodayProgram["honesty"] {
+  const read = (key: "expectations" | "process_goal") => {
+    const rationale = rationaleFor(key, cfg);
+    const evidence: HonestyEvidence = {
+      evidenceGrade: rationale.grade,
+      evidenceTier: rationale.tier,
+      citationKey: rationale.citationKey,
+      citationSource:
+        cfg.evidenceLedger.find((entry) => entry.key === rationale.citationKey)
+          ?.source ?? null,
+      confidence: "low",
+      soften: rationale.soften,
+      flag: rationale.flag,
+    };
+    return { text: rationale.value, evidence };
+  };
+  const expectations = read("expectations");
+  const processGoal = read("process_goal");
   return {
-    gamesAnalysed: features.length,
-    signals: signals.map((s): GameSignal => {
-      const r = rationaleFor(s.rationaleKey, cfg);
-      return {
-        dimension: s.dimension,
-        dimensionLabel: dimLabels.get(s.dimension) ?? s.dimension,
-        severity: s.severity,
-        confidence: s.confidence,
-        sampleSize: s.sampleSize,
-        evidenceGrade: s.evidenceGrade,
-        evidenceTier: s.evidenceTier,
-        citationKey: s.citationKey,
-        citationSource: ledger.get(s.citationKey) ?? null,
-        rationaleText: r.value,
-        soften: r.soften,
-      };
-    }),
+    expectations: expectations.text,
+    processGoal: processGoal.text,
+    expectationsEvidence: expectations.evidence,
+    processGoalEvidence: processGoal.evidence,
   };
 }
 
@@ -663,36 +619,12 @@ export async function getTodayProgram(
   const ledger = new Map(cfg.evidenceLedger.map((a) => [a.key, a.source]));
   const reviewThemes = await reviewThemesByItemId(db, program.items);
 
-  const expectationsRationale = rationaleFor("expectations", cfg);
-  const processGoalRationale = rationaleFor("process_goal", cfg);
-
   return {
     id: program.id,
     createdAt: program.createdAt,
     scheduledDate,
     methodologyVersion: program.methodologyVersion,
-    honesty: {
-      expectations: expectationsRationale.value,
-      processGoal: processGoalRationale.value,
-      expectationsEvidence: {
-        evidenceGrade: expectationsRationale.grade,
-        evidenceTier: expectationsRationale.tier,
-        citationKey: expectationsRationale.citationKey,
-        citationSource: ledger.get(expectationsRationale.citationKey) ?? null,
-        confidence: "low",
-        soften: expectationsRationale.soften,
-        flag: expectationsRationale.flag,
-      },
-      processGoalEvidence: {
-        evidenceGrade: processGoalRationale.grade,
-        evidenceTier: processGoalRationale.tier,
-        citationKey: processGoalRationale.citationKey,
-        citationSource: ledger.get(processGoalRationale.citationKey) ?? null,
-        confidence: "low",
-        soften: processGoalRationale.soften,
-        flag: processGoalRationale.flag,
-      },
-    },
+    honesty: honestyFor(cfg),
     items: program.items.map((it) =>
       toTodayItem(
         it,

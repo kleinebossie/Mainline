@@ -1,14 +1,16 @@
-import { Suspense } from "react";
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-import { AnalysisQueueSession } from "@/app/analysis/session/analysis-session";
-import { StatusMessage } from "@/components/ui/status-message";
+import { ReviewQueue } from "@/app/analysis/review-queue";
 
-// The guided analysis queue session (TEMP_ANALYSIS_QUEUE_PLAN §6.3). Auth-gated.
-// Reads `?item=<programItemId>`; the review flow returns here between games.
-export default function AnalysisSessionPage() {
-  return (
-    <Suspense fallback={<StatusMessage tone="loading">Loading…</StatusMessage>}>
-      <AnalysisQueueSession />
-    </Suspense>
-  );
+export const metadata: Metadata = { title: "Game review" };
+
+export default async function ReviewQueuePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ item?: string | string[] }>;
+}) {
+  const { item } = await searchParams;
+  if (typeof item !== "string") redirect("/analysis");
+  return <ReviewQueue itemId={item} />;
 }

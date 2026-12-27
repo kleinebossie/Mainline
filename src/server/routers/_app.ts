@@ -8,6 +8,7 @@ import { connectionsRouter } from "@/server/routers/connections";
 import { constraintsRouter } from "@/server/routers/constraints";
 import { engagementRouter } from "@/server/routers/engagement";
 import { feedbackRouter } from "@/server/routers/feedback";
+import { guestRouter } from "@/server/routers/guest";
 import { importRouter } from "@/server/routers/import";
 import { libraryRouter } from "@/server/routers/library";
 import { operationsRouter } from "@/server/routers/operations";
@@ -19,6 +20,7 @@ import { router } from "@/server/trpc";
 
 export const appRouter = router({
   connections: connectionsRouter,
+  guest: guestRouter,
   import: importRouter,
   assessment: assessmentRouter,
   constraints: constraintsRouter,
